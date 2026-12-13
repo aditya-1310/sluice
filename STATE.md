@@ -32,7 +32,7 @@ PLANNING. No gateway code exists yet. Nothing has been installed for this projec
 
 ## Next steps (in order)
 
-1. [ ] Write `PLAN.md` in full (if it is missing or its last section is not "Open decisions", finish it). Commit and push.
+1. [x] Write `PLAN.md` in full. Done and pushed.
 2. [ ] Build `docs/explainers/request-path.html`: a self-contained animated explainer of one request going through the gateway
        (auth -> rate limit -> PII mask -> cache -> route/breaker -> upstream -> SSE relay -> ledger). Check it in the owner's Chrome
        in a tab the agent opens and then closes. Commit and push.
