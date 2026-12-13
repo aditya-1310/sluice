@@ -16,6 +16,7 @@ PLANNING. No gateway code exists yet. Nothing has been installed for this projec
 - The owner studies and explains everything after it is built, runs every experiment and writes the experiment log in their own words.
 - Verifiers first: tests and acceptance checks are written before each implementation.
 - A second agent reviews code before anything is merged to `main` or tagged.
+- Commits are plain developer commits: no AI co-author or "generated with" lines, in commits or pull requests.
 - No real API keys are ever handled by the agent. The owner sets keys in their own environment.
 
 ## Done
