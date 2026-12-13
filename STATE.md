@@ -2,7 +2,7 @@
 
 Any session or model resuming this work reads this file first. Update it at the end of every step, then commit and push.
 
-Last updated: 2026-12-14 03:00 IST
+Last updated: 2026-12-14 03:15 IST (steps 2, 3 and 5 wait for the 05:53 resume; usage limit was close)
 
 ## Phase
 
@@ -37,7 +37,7 @@ PLANNING. No gateway code exists yet. Nothing has been installed for this projec
        (auth -> rate limit -> PII mask -> cache -> route/breaker -> upstream -> SSE relay -> ledger). Check it in the owner's Chrome
        in a tab the agent opens and then closes. Commit and push.
 3. [ ] Append the WebSearch supplemental results and the X posts to the last30days raw file (skill Step 2.5).
-4. [ ] Save a project memory pointing at this repo and this file.
+4. [x] Save a project memory pointing at this repo and this file. Done.
 5. [ ] Final report to the owner: skills research in the last30days output format (read the skill's `references/synthesis.md` first),
        a summary of the plan, the open decisions, and the reminder to switch to Opus before execution.
 
