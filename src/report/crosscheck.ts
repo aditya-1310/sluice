@@ -21,11 +21,12 @@ export const defaultTolerance: Tolerance = { p50Ms: 2, p99Ms: 5 };
 
 /**
  * Compares this project's load generator with autocannon, an established tool,
- * on the same target at the same rate. If two independently written tools
- * report the same latency, a bug in how ours measures time is unlikely.
+ * on the same target. If two independently written tools report the same
+ * latency, a bug in how ours measures time is unlikely.
  *
- * Only whole, non-streaming replies can be compared: autocannon has no notion
- * of a first token.
+ * The comparison is only fair when both send one request at a time, and only
+ * for whole, non-streaming replies: autocannon has no notion of a first token.
+ * See docs/adr/0002-cross-check-method.md for why they are not compared under load.
  */
 export function crossCheck(
   ours: Result,

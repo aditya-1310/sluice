@@ -1,0 +1,11 @@
+{
+  "name": "cross-check",
+  "url": "http://127.0.0.1:9000/v1/chat/completions",
+  "rate": 5,
+  "durationS": 62,
+  "warmupS": 2,
+  "arrival": "constant",
+  "seed": 1,
+  "stream": false,
+  "promptWords": 50
+}
