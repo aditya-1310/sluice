@@ -85,3 +85,16 @@ test("a pair with failed requests is refused, because failures would flatter the
   const broken = viaGateway(51_400, 151_500, { outcomes: { ok: 5900, http_5xx: 100 } });
   assert.throws(() => overheadTable([direct(51_000, 150_000)], [broken]), /failed requests/);
 });
+
+test("both runs of a pair aimed at the same target are refused", () => {
+  // Two direct runs would show an overhead of about zero and look like a great result.
+  assert.throws(
+    () => overheadTable([direct(51_000, 150_000)], [direct(51_400, 151_500)]),
+    /different targets/,
+  );
+});
+
+test("runs that measured different amounts of work are refused", () => {
+  const shorter = viaGateway(51_400, 151_500, { measured: 5000, outcomes: { ok: 5000 } });
+  assert.throws(() => overheadTable([direct(51_000, 150_000)], [shorter]), /same number of requests/);
+});

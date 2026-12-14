@@ -66,3 +66,22 @@ test("a key entry must be an id and a SHA-256, never the key itself", () => {
     { id: "a", sha256: sha },
   ]);
 });
+
+test("a base URL must be a plain origin with an optional path", () => {
+  for (const bad of ["https://h?x=1", "http://h#frag", "http://user:pw@h", "http://h:99999", "http://a b"]) {
+    assert.throws(() => validateConfig({ upstreams: { openai: { baseUrl: bad } } }), /baseUrl/, bad);
+  }
+});
+
+test("two ids cannot share one key", () => {
+  assert.throws(
+    () =>
+      validateConfig({
+        keys: [
+          { id: "a", sha256: sha },
+          { id: "b", sha256: sha },
+        ],
+      }),
+    /duplicate/,
+  );
+});

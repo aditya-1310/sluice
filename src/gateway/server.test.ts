@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import net from "node:net";
 import { after, test } from "node:test";
 import { runScenario } from "../loadgen/runner.ts";
 import { validateScenario } from "../loadgen/scenario.ts";
@@ -87,7 +88,7 @@ async function waitFor(check: () => boolean, timeoutMs = 2000): Promise<void> {
 test("request and response bodies pass through byte for byte", async () => {
   // Odd spacing, a duplicate key, 1.0 and an escaped character: a JSON parse-and-print would change all of them.
   const requestBytes = Buffer.from(
-    '{ "model":"claude-x",\n\t"messages" : [ {"role":"user","content":"café \\u00e9 1e3" } ],  "max_tokens":1.0,"a":1,"a":2 }\n',
+    '{ "model":"model-x",\n\t"messages" : [ {"role":"user","content":"café \\u00e9 1e3" } ],  "max_tokens":1.0,"a":1,"a":2 }\n',
   );
   const responseBytes = Buffer.from('{"id":"msg_1" ,  "content":[ ] ,"usage":{"input_tokens":1.0}}\n');
   const provider = await upstream((res) => {
@@ -428,4 +429,134 @@ test("a load run through the gateway gets the same scripted replies as a direct 
       .sort(),
     Array.from({ length: 40 }, (_, i) => `9-${i}`).sort(),
   );
+});
+
+test("a request line that cannot be parsed gets a 400 and a log line, not a silent reset", async () => {
+  const provider = await upstream((res) => json(res, { ok: true }));
+  const { gateway, logs } = await gatewayFor({ upstreams: { openai: { baseUrl: provider.url } } });
+  const { port } = new URL(gateway.url);
+  const reply = await new Promise<string>((resolve, reject) => {
+    const socket = net.connect(Number(port), "127.0.0.1", () => {
+      socket.write("GET // HTTP/1.1\r\nHost: gateway\r\nConnection: close\r\n\r\n");
+    });
+    let received = "";
+    socket.on("data", (chunk) => {
+      received += chunk.toString();
+    });
+    socket.on("end", () => resolve(received));
+    socket.on("error", reject);
+  });
+  assert.match(reply, /^HTTP\/1\.1 400 /);
+  await waitFor(() => logs.length === 1);
+  assert.equal(JSON.parse(logs[0] as string).status, 400);
+  assert.equal(provider.seen.length, 0);
+});
+
+test("the access log says who broke a reply: nobody, the provider, or the client", async () => {
+  const fine = await upstream((res) => json(res, { ok: true }));
+  const dying = await upstream((res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write("data: partial\n\n");
+    setTimeout(() => res.destroy(), 30);
+  });
+  const endless = await upstream((res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    const timer = setInterval(() => res.write("data: tick\n\n"), 20);
+    res.on("close", () => clearInterval(timer));
+  });
+  const post = (url: string, key: string, signal?: AbortSignal) =>
+    fetch(`${url}/v1/chat/completions`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}` },
+      body: "{}",
+      signal,
+    });
+  const lastLog = async (logs: string[]) => {
+    await waitFor(() => logs.length === 1);
+    return JSON.parse(logs[0] as string);
+  };
+
+  const ok = await gatewayFor({ upstreams: { openai: { baseUrl: fine.url } } });
+  await (await post(ok.gateway.url, ok.key)).text();
+  assert.deepEqual([(await lastLog(ok.logs)).status, (await lastLog(ok.logs)).error], [200, null]);
+
+  const broken = await gatewayFor({ upstreams: { openai: { baseUrl: dying.url } } });
+  await assert.rejects((await post(broken.gateway.url, broken.key)).text());
+  assert.deepEqual(
+    [(await lastLog(broken.logs)).status, (await lastLog(broken.logs)).error],
+    [200, "upstream_broke"],
+  );
+
+  const left = await gatewayFor({ upstreams: { openai: { baseUrl: endless.url } } });
+  const controller = new AbortController();
+  const res = await post(left.gateway.url, left.key, controller.signal);
+  await (res.body as ReadableStream<Uint8Array>).getReader().read();
+  controller.abort();
+  assert.deepEqual(
+    [(await lastLog(left.logs)).status, (await lastLog(left.logs)).error],
+    [200, "client_closed"],
+  );
+});
+
+function uploadOf(totalBytes: number): ReadableStream<Uint8Array> {
+  let sent = 0;
+  return new ReadableStream({
+    pull(controller) {
+      if (sent >= totalBytes) {
+        controller.close();
+        return;
+      }
+      const size = Math.min(64 * 1024, totalBytes - sent);
+      sent += size;
+      controller.enqueue(new Uint8Array(size).fill(120));
+    },
+  });
+}
+
+test("an upload with no declared length is cut off at the limit too", async () => {
+  const provider = await upstream((res) => json(res, { ok: true }));
+  const { gateway, key } = await gatewayFor({
+    upstreams: { openai: { baseUrl: provider.url } },
+    maxBodyBytes: 1000,
+  });
+  const send = (bytes: number) =>
+    fetch(`${gateway.url}/v1/chat/completions`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}` },
+      body: uploadOf(bytes),
+      duplex: "half",
+    } as RequestInit);
+
+  // A little over the limit: the client is told so.
+  assert.equal((await send(3000)).status, 413);
+
+  // Far over the limit: the gateway stops listening instead of reading it all.
+  const startedAt = performance.now();
+  const outcome = await send(64 * 1024 * 1024).then(
+    (res) => res.status,
+    () => "connection closed",
+  );
+  assert.ok(outcome === 413 || outcome === "connection closed", `got ${outcome}`);
+  assert.ok(performance.now() - startedAt < 5000, "a 64 MiB upload must not be read to the end");
+  assert.equal(provider.seen.length, 0);
+});
+
+test("headers the provider names in Connection are not passed back", async () => {
+  const provider = await upstream((res) => {
+    res.writeHead(200, {
+      "content-type": "application/json",
+      connection: "x-internal-hop",
+      "x-internal-hop": "for the next hop only",
+      "x-end-to-end": "for the client",
+    });
+    res.end("{}");
+  });
+  const { gateway, key } = await gatewayFor({ upstreams: { openai: { baseUrl: provider.url } } });
+  const res = await fetch(`${gateway.url}/v1/chat/completions`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${key}` },
+    body: "{}",
+  });
+  assert.equal(res.headers.get("x-internal-hop"), null);
+  assert.equal(res.headers.get("x-end-to-end"), "for the client");
 });
