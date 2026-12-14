@@ -15,3 +15,13 @@ None. The fake provider, the load generator and the report tool use only Node 24
 | `@types/node` | Types for Node's built-in modules. |
 | `@biomejs/biome` | Formatter and linter in one tool, instead of ESLint plus Prettier and their plugins. |
 | `autocannon` | An established HTTP load tester, used only by `bench/cross-check.sh` to check our load generator against an independent tool. Pulls in about a hundred small packages, none of which ship with the gateway. |
+
+## Offline evaluations only (optional, Python)
+
+Used only by `bench/run-evals.sh` (`bench/eval/`) in a separate Python virtual environment, never by the
+gateway or `npm run check`:
+
+| Package | Why |
+|---|---|
+| `fastembed==0.9.1` | Runs `BAAI/bge-small-en-v1.5` locally on CPU for `bench/eval/embed_server.py`. |
+| `pyarrow==26.0.1` | Reads the GLUE Quora Question Pairs Parquet split in `bench/eval/fetch_qqp.py`. |

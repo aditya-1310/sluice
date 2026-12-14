@@ -1,0 +1,31 @@
+2026/12/14 17:31:02 maxprocs: Leaving GOMAXPROCS=1: CPU quota undefined
+
+╔═══════════════════════════════════════════════════════════╗
+║                                                           ║
+║   ██████╗ ██╗███████╗██████╗  ██████╗ ███████╗████████╗   ║
+║   ██╔══██╗██║██╔════╝██╔══██╗██╔═══██╗██╔════╝╚══██╔══╝   ║
+║   ██████╔╝██║█████╗  ██████╔╝██║   ██║███████╗   ██║      ║
+║   ██╔══██╗██║██╔══╝  ██╔══██╗██║   ██║╚════██║   ██║      ║
+║   ██████╔╝██║██║     ██║  ██║╚██████╔╝███████║   ██║      ║
+║   ╚═════╝ ╚═╝╚═╝     ╚═╝  ╚═╝ ╚═════╝ ╚══════╝   ╚═╝      ║
+║                                                           ║
+║═══════════════════════════════════════════════════════════║
+║                          v2.9.1                           ║
+║═══════════════════════════════════════════════════════════║
+║                 The Fastest LLM Gateway                   ║
+║═══════════════════════════════════════════════════════════║
+║             https://github.com/maximhq/bifrost            ║
+╚═══════════════════════════════════════════════════════════╝
+
+{"level":"warn","time":"2026-12-14T17:31:02+05:30","message":"config store is nil, skipping token refresh worker"}
+{"level":"warn","time":"2026-12-14T17:31:02+05:30","message":"per-user OAuth sweep worker not started: provider or config store is nil"}
+{"level":"warn","time":"2026-12-14T17:31:02+05:30","message":"per-user headers credential sweep worker not started: provider or config store is nil"}
+{"level":"warn","time":"2026-12-14T17:31:07+05:30","message":"governance plugin requires config store to persist data, running in memory only mode"}
+{"level":"error","time":"2026-12-14T17:31:07+05:30","message":"failed to initialize governance plugin: failed to initialize governance store: failed to load governance data from config memory: governance config is nil"}
+{"level":"warn","time":"2026-12-14T17:31:07+05:30","message":"failed to list models with key d5a490db-b365-4148-9aa3-417714250d09: no route for /v1/models"}
+{"level":"warn","time":"2026-12-14T17:31:07+05:30","message":"filtered list-models failed for provider openai key d5a490db-b365-4148-9aa3-417714250d09: no route for /v1/models: falling back onto the static datasheet"}
+{"level":"warn","time":"2026-12-14T17:31:07+05:30","message":"failed to list models with key d5a490db-b365-4148-9aa3-417714250d09: no route for /v1/models"}
+{"level":"warn","time":"2026-12-14T17:31:07+05:30","message":"unfiltered list-models failed for provider openai key d5a490db-b365-4148-9aa3-417714250d09: no route for /v1/models: falling back onto the static datasheet"}
+{"level":"warn","time":"2026-12-14T17:31:07+05:30","message":"batch accounting sweeper not wired: logging plugin not found (err=plugin logging not found)"}
+{"level":"error","time":"2026-12-14T17:31:07+05:30","message":"auth middleware requires config store, skipping auth middleware initialization"}
+{"level":"warn","time":"2026-12-14T17:31:07+05:30","message":"[Bifrost MCP] the Bifrost MCP spec is unavailable: the Bifrost MCP needs bifrost_url set: its tool calls address Bifrost through that URL"}
