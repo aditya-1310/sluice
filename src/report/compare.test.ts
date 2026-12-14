@@ -57,3 +57,24 @@ test("comparing a benchmark with itself rarely claims a difference", () => {
   }
   assert.ok(claims / 300 <= 0.05, `${claims} of 300 identical comparisons claimed a difference`);
 });
+
+test("Mann-Whitney exact permutation p-values when samples contain ties", () => {
+  // 5 vs 5 with one shared value (5): 2 of C(10,5) = 252 splits achieve U = 24.5, and 2 achieve U = 0.5 -> p = 4/252.
+  assert.ok(Math.abs(mannWhitneyP([1, 2, 3, 4, 5], [5, 6, 7, 8, 9]) - 4 / 252) < 1e-12);
+  // All values identical: every split gives the same U, so p = 1.
+  assert.equal(mannWhitneyP([7, 7, 7, 7, 7], [7, 7, 7, 7, 7]), 1);
+});
+
+test("signed differences with zero or negative before-medians still get coherent signs and verdicts", () => {
+  const fromZero = compareSamples([-0.2, -0.1, 0, 0.1, 0.2], [5.0, 5.1, 5.2, 5.3, 5.4], { seed: 1 });
+  assert.equal(fromZero.beforeMedian, 0);
+  assert.equal(fromZero.verdict, "slower");
+  assert.equal(Number.isFinite(fromZero.relativeChange), false);
+
+  const fromNegative = compareSamples([-0.5, -0.4, -0.5, -0.6, -0.5], [1.0, 1.1, 1.2, 1.0, 1.1], { seed: 1 });
+  assert.equal(fromNegative.verdict, "slower");
+  assert.ok(
+    fromNegative.relativeChange > 0,
+    `expected positive relativeChange, got ${fromNegative.relativeChange}`,
+  );
+});
