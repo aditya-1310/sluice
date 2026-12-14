@@ -416,7 +416,7 @@ test("a load run through the gateway gets the same scripted replies as a direct 
 
   const direct = await runScenario(scenario(mock.url));
   const directTotals = mock.ledger.totals();
-  mock.ledger.reset();
+  mock.reset();
   const viaGateway = await runScenario(scenario(gateway.url), { authorization: `Bearer ${key}` });
 
   assert.deepEqual(direct.outcomes, { ok: 40 });
