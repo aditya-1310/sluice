@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "scenario": {
+    "name": "chaos-stream",
+    "url": "http://127.0.0.1:8080/v1/chat/completions",
+    "rate": 50,
+    "durationS": 65,
+    "warmupS": 5,
+    "arrival": "constant",
+    "seed": 1,
+    "stream": true,
+    "includeUsage": false,
+    "model": "mock-model",
+    "promptWords": 50,
+    "timeoutMs": 30000,
+    "maxInFlight": 10000,
+    "distinctPrompts": null
+  },
+  "env": {
+    "nodeVersion": "v24.22.1",
+    "v8Version": "13.6.233.17-node.58",
+    "platform": "linux",
+    "arch": "x64",
+    "kernel": "5.15.167.4-microsoft-standard-WSL2",
+    "cpuModel": "Intel(R) Core(TM) i7-10870H CPU @ 2.20GHz",
+    "cpuCount": 16,
+    "cpusAllowed": 1,
+    "memTotalMb": 3834,
+    "commit": "62d42355694bef1ce0f654a294af7d2e6e7dbda9",
+    "dirty": false
+  },
+  "startedAt": "2026-12-14T09:37:24.313Z",
+  "wallS": 67.60734507,
+  "scheduled": 3250,
+  "measured": 3000,
+  "outcomes": {
+    "ok": 2517,
+    "stream_truncated": 59,
+    "http_5xx": 294,
+    "http_429": 130
+  },
+  "achievedRps": 41.95,
+  "peakInFlight": 29,
+  "ttftUs": {
+    "count": 2517,
+    "minUs": 50770.44799999567,
+    "meanUs": 246588.5617004363,
+    "p50Us": 52195.82999999693,
+    "p90Us": 54162.50800000125,
+    "p95Us": 3051778.6769999983,
+    "p99Us": 3053211.2130000023,
+    "p999Us": 3054790.5869999956,
+    "maxUs": 3055783.861000002
+  },
+  "totalUs": {
+    "count": 2517,
+    "minUs": 146045.10400000072,
+    "meanUs": 341739.08109018544,
+    "p50Us": 147347.57399999944,
+    "p90Us": 149173.47799999698,
+    "p95Us": 3146838.9000000022,
+    "p99Us": 3148342.7109999973,
+    "p999Us": 3151337.3460000004,
+    "maxUs": 3155777.394000001
+  },
+  "schedLagUs": {
+    "count": 3000,
+    "minUs": 2.33499999740161,
+    "meanUs": 15.611893999311784,
+    "p50Us": 5.546999999751279,
+    "p90Us": 16.929999997955747,
+    "p95Us": 33.18600000056904,
+    "p99Us": 244.25499999779277,
+    "p999Us": 864.6159999998417,
+    "maxUs": 1665.352999996685
+  },
+  "loopDelayMs": {
+    "p50": 0.16428700000000007,
+    "p99": 1.0408309999999998,
+    "max": 9.870783
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "scenario": {
+    "name": "aa-stream",
+    "url": "http://127.0.0.1:8080/v1/chat/completions",
+    "rate": 200,
+    "durationS": 35,
+    "warmupS": 5,
+    "arrival": "constant",
+    "seed": 1,
+    "stream": true,
+    "includeUsage": false,
+    "model": "mock-model",
+    "promptWords": 50,
+    "timeoutMs": 30000,
+    "maxInFlight": 10000
+  },
+  "env": {
+    "nodeVersion": "v24.22.1",
+    "v8Version": "13.6.233.17-node.58",
+    "platform": "linux",
+    "arch": "x64",
+    "kernel": "5.15.167.4-microsoft-standard-WSL2",
+    "cpuModel": "Intel(R) Core(TM) i7-10870H CPU @ 2.20GHz",
+    "cpuCount": 16,
+    "cpusAllowed": 1,
+    "memTotalMb": 3834,
+    "commit": "b71043e82f84bd9654299f269522258b9043194b",
+    "dirty": false
+  },
+  "startedAt": "2026-12-14T09:46:04.486Z",
+  "wallS": 35.141817132999996,
+  "scheduled": 7000,
+  "measured": 6000,
+  "outcomes": {
+    "ok": 6000
+  },
+  "achievedRps": 200,
+  "peakInFlight": 35,
+  "ttftUs": {
+    "count": 6000,
+    "minUs": 50713.81499999552,
+    "meanUs": 52114.40358349901,
+    "p50Us": 51866.19299999984,
+    "p90Us": 53367.8289999998,
+    "p95Us": 53759.399000000485,
+    "p99Us": 57754.98499999958,
+    "p999Us": 72695.20600000033,
+    "maxUs": 77579.34299999943
+  },
+  "totalUs": {
+    "count": 6000,
+    "minUs": 145733.87699999876,
+    "meanUs": 147174.08024416558,
+    "p50Us": 146910.92899999785,
+    "p90Us": 148238.95600000105,
+    "p95Us": 148888.80500000052,
+    "p99Us": 152427.51700000008,
+    "p999Us": 167018.2960000002,
+    "maxUs": 172661.64500000014
+  },
+  "schedLagUs": {
+    "count": 6000,
+    "minUs": 1.659000000472588,
+    "meanUs": 31.32867999904678,
+    "p50Us": 4.4859999979962595,
+    "p90Us": 12.460999998438638,
+    "p95Us": 22.686999996949453,
+    "p99Us": 495.785999999498,
+    "p999Us": 5474.233000000822,
+    "maxUs": 20199.695999999676
+  },
+  "loopDelayMs": {
+    "p50": 0.207295,
+    "p99": 1.105343,
+    "max": 22.248895
+  }
+}

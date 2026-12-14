@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "scenario": {
+    "name": "aa-nonstream",
+    "url": "http://127.0.0.1:9000/v1/chat/completions",
+    "rate": 200,
+    "durationS": 35,
+    "warmupS": 5,
+    "arrival": "constant",
+    "seed": 1,
+    "stream": false,
+    "includeUsage": false,
+    "model": "mock-model",
+    "promptWords": 50,
+    "timeoutMs": 30000,
+    "maxInFlight": 10000
+  },
+  "env": {
+    "nodeVersion": "v24.22.1",
+    "v8Version": "13.6.233.17-node.58",
+    "platform": "linux",
+    "arch": "x64",
+    "kernel": "5.15.167.4-microsoft-standard-WSL2",
+    "cpuModel": "Intel(R) Core(TM) i7-10870H CPU @ 2.20GHz",
+    "cpuCount": 16,
+    "cpusAllowed": 1,
+    "memTotalMb": 3834,
+    "commit": "b71043e82f84bd9654299f269522258b9043194b",
+    "dirty": false
+  },
+  "startedAt": "2026-12-14T09:51:41.340Z",
+  "wallS": 35.141043623,
+  "scheduled": 7000,
+  "measured": 6000,
+  "outcomes": {
+    "ok": 6000
+  },
+  "achievedRps": 200,
+  "peakInFlight": 32,
+  "ttftUs": {
+    "count": 6000,
+    "minUs": 145286.84500000055,
+    "meanUs": 146395.01896883297,
+    "p50Us": 146622.6659999993,
+    "p90Us": 147000.76100000116,
+    "p95Us": 147070.9539999989,
+    "p99Us": 148087.88399999685,
+    "p999Us": 155169.93699999875,
+    "maxUs": 162023.06800000044
+  },
+  "totalUs": {
+    "count": 6000,
+    "minUs": 145313.2000000005,
+    "meanUs": 146458.0962609996,
+    "p50Us": 146681.78099999932,
+    "p90Us": 147072.99299999978,
+    "p95Us": 147149.30299999833,
+    "p99Us": 148229.99499999787,
+    "p999Us": 155223.89699999985,
+    "maxUs": 162085.2620000005
+  },
+  "schedLagUs": {
+    "count": 6000,
+    "minUs": 1.4319999972940423,
+    "meanUs": 20.032068332736646,
+    "p50Us": 5.675999997038161,
+    "p90Us": 8.449000000837259,
+    "p95Us": 14.72999999896274,
+    "p99Us": 110.10799999712617,
+    "p999Us": 4289.801999999327,
+    "maxUs": 12122.198000000026
+  },
+  "loopDelayMs": {
+    "p50": 0.09465499999999993,
+    "p99": 1.506751,
+    "max": 14.163391
+  }
+}

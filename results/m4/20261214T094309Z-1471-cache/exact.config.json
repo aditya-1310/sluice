@@ -1,0 +1,29 @@
+{
+  "listen": {
+    "host": "127.0.0.1",
+    "port": 8080
+  },
+  "upstreams": {
+    "openai": {
+      "name": "mock",
+      "baseUrl": "http://127.0.0.1:9000",
+      "apiKeyEnv": null
+    }
+  },
+  "keys": [
+    {
+      "id": "bench",
+      "sha256": "7309470001d6de477ed83be32cbe96924e697c64d2c10b5c3b5e6c3f773ff3ef"
+    }
+  ],
+  "cache": {
+    "exact": true
+  },
+  "ledgerPath": "results/m4/20261214T094309Z-1471-cache/exact.ledger.jsonl",
+  "prices": {
+    "mock-model": {
+      "input": 2.5,
+      "output": 10
+    }
+  }
+}

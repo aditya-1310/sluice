@@ -1,0 +1,5 @@
+node v24.22.1, median of 7 runs
+mask: request with nothing to mask     54.4 us   (1.8 KiB)
+mask: request with personal data       36.0 us   (1.8 KiB)
+unmask: whole reply                     7.6 us   (1.8 KiB)
+unmask: stream                        546.5 us   (16.2 KiB)

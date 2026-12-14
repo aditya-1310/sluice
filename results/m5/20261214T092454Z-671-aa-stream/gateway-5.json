@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "scenario": {
+    "name": "aa-stream",
+    "url": "http://127.0.0.1:8080/v1/chat/completions",
+    "rate": 200,
+    "durationS": 35,
+    "warmupS": 5,
+    "arrival": "constant",
+    "seed": 1,
+    "stream": true,
+    "includeUsage": false,
+    "model": "mock-model",
+    "promptWords": 50,
+    "timeoutMs": 30000,
+    "maxInFlight": 10000,
+    "distinctPrompts": null
+  },
+  "env": {
+    "nodeVersion": "v24.22.1",
+    "v8Version": "13.6.233.17-node.58",
+    "platform": "linux",
+    "arch": "x64",
+    "kernel": "5.15.167.4-microsoft-standard-WSL2",
+    "cpuModel": "Intel(R) Core(TM) i7-10870H CPU @ 2.20GHz",
+    "cpuCount": 16,
+    "cpusAllowed": 1,
+    "memTotalMb": 3834,
+    "commit": "62d42355694bef1ce0f654a294af7d2e6e7dbda9",
+    "dirty": false
+  },
+  "startedAt": "2026-12-14T09:30:31.223Z",
+  "wallS": 35.142575249000004,
+  "scheduled": 7000,
+  "measured": 6000,
+  "outcomes": {
+    "ok": 6000
+  },
+  "achievedRps": 200,
+  "peakInFlight": 39,
+  "ttftUs": {
+    "count": 6000,
+    "minUs": 50774.39999999842,
+    "meanUs": 52345.42402949953,
+    "p50Us": 52276.20500000194,
+    "p90Us": 53316.95899999977,
+    "p95Us": 53717.77199999997,
+    "p99Us": 57663.150000000314,
+    "p999Us": 87583.13100000123,
+    "maxUs": 96533.9270000004
+  },
+  "totalUs": {
+    "count": 6000,
+    "minUs": 145787.82299999875,
+    "meanUs": 147788.44147799918,
+    "p50Us": 147680.94700000074,
+    "p90Us": 148511.29899999796,
+    "p95Us": 148896.30099999977,
+    "p99Us": 153160.57499999806,
+    "p999Us": 183235.92700000154,
+    "maxUs": 191088.6560000017
+  },
+  "schedLagUs": {
+    "count": 6000,
+    "minUs": 1.7530000004626345,
+    "meanUs": 27.85035449964486,
+    "p50Us": 5.09299999976065,
+    "p90Us": 14.206000001649954,
+    "p95Us": 24.225999997725012,
+    "p99Us": 457.34599999923375,
+    "p999Us": 4166.5609999981825,
+    "maxUs": 14078.513000000385
+  },
+  "loopDelayMs": {
+    "p50": 0,
+    "p99": 1.092031,
+    "max": 16.596415
+  }
+}
