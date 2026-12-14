@@ -29,7 +29,12 @@ async function upstream(reply: Reply): Promise<{ url: string; seen: Seen[] }> {
   const server = http.createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
-    const entry = { method: req.method ?? "", url: req.url ?? "", headers: req.headers, body: Buffer.concat(chunks) };
+    const entry = {
+      method: req.method ?? "",
+      url: req.url ?? "",
+      headers: req.headers,
+      body: Buffer.concat(chunks),
+    };
     seen.push(entry);
     reply(res, entry);
   });
@@ -41,7 +46,10 @@ async function upstream(reply: Reply): Promise<{ url: string; seen: Seen[] }> {
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen };
 }
 
-const PROVIDER_ENV = { OPENAI_API_KEY: "provider-openai-secret", ANTHROPIC_API_KEY: "provider-anthropic-secret" };
+const PROVIDER_ENV = {
+  OPENAI_API_KEY: "provider-openai-secret",
+  ANTHROPIC_API_KEY: "provider-anthropic-secret",
+};
 
 interface Rig {
   gateway: Gateway;
@@ -49,7 +57,10 @@ interface Rig {
   logs: string[];
 }
 
-async function gatewayFor(config: Record<string, unknown>, env: Record<string, string> = PROVIDER_ENV): Promise<Rig> {
+async function gatewayFor(
+  config: Record<string, unknown>,
+  env: Record<string, string> = PROVIDER_ENV,
+): Promise<Rig> {
   const { key, sha256 } = generateKey();
   const logs: string[] = [];
   const gateway = await startGateway(
@@ -121,7 +132,9 @@ test("the provider key replaces the client's key, in the provider's own header",
 
 test("no credential is sent when the provider key is not configured or not set", async () => {
   const provider = await upstream((res) => json(res, { ok: true }));
-  const unconfigured = await gatewayFor({ upstreams: { openai: { baseUrl: provider.url, apiKeyEnv: null } } });
+  const unconfigured = await gatewayFor({
+    upstreams: { openai: { baseUrl: provider.url, apiKeyEnv: null } },
+  });
   await fetch(`${unconfigured.gateway.url}/v1/chat/completions`, {
     method: "POST",
     headers: { authorization: `Bearer ${unconfigured.key}` },
@@ -232,7 +245,10 @@ test("a stream is relayed piece by piece, byte for byte, whatever the chunk boun
   }
   assert.ok(Buffer.concat(received).equals(stream), "stream bytes changed");
   assert.ok(received.length >= 4, `only ${received.length} chunks arrived: the stream was buffered`);
-  assert.ok(firstChunkAt < providerEndedAt - 50, "the first chunk must arrive long before the provider finishes");
+  assert.ok(
+    firstChunkAt < providerEndedAt - 50,
+    "the first chunk must arrive long before the provider finishes",
+  );
 });
 
 test("a request without a valid key is refused before it reaches any provider", async () => {
@@ -275,7 +291,10 @@ test("routing: known paths only, query strings kept, base paths respected", asyn
 
 test("a body over the limit gets a 413 and is not forwarded", async () => {
   const provider = await upstream((res) => json(res, { ok: true }));
-  const { gateway, key } = await gatewayFor({ upstreams: { openai: { baseUrl: provider.url } }, maxBodyBytes: 1000 });
+  const { gateway, key } = await gatewayFor({
+    upstreams: { openai: { baseUrl: provider.url } },
+    maxBodyBytes: 1000,
+  });
   const res = await fetch(`${gateway.url}/v1/chat/completions`, {
     method: "POST",
     headers: { authorization: `Bearer ${key}` },
@@ -381,9 +400,18 @@ test("a load run through the gateway gets the same scripted replies as a direct 
     }),
   );
   cleanups.push(() => mock.close());
-  const { gateway, key } = await gatewayFor({ upstreams: { openai: { baseUrl: mock.url, apiKeyEnv: null } } });
+  const { gateway, key } = await gatewayFor({
+    upstreams: { openai: { baseUrl: mock.url, apiKeyEnv: null } },
+  });
   const scenario = (url: string) =>
-    validateScenario({ name: "paired", url: `${url}/v1/chat/completions`, rate: 40, durationS: 1, stream: true, seed: 9 });
+    validateScenario({
+      name: "paired",
+      url: `${url}/v1/chat/completions`,
+      rate: 40,
+      durationS: 1,
+      stream: true,
+      seed: 9,
+    });
 
   const direct = await runScenario(scenario(mock.url));
   const directTotals = mock.ledger.totals();

@@ -62,5 +62,7 @@ test("a key entry must be an id and a SHA-256, never the key itself", () => {
       }),
     /duplicate/,
   );
-  assert.deepEqual(validateConfig({ keys: [{ id: "a", sha256: sha.toUpperCase() }] }).keys, [{ id: "a", sha256: sha }]);
+  assert.deepEqual(validateConfig({ keys: [{ id: "a", sha256: sha.toUpperCase() }] }).keys, [
+    { id: "a", sha256: sha },
+  ]);
 });
