@@ -285,3 +285,29 @@ test("connections to one provider are capped", async () => {
   assert.deepEqual(statuses, [200, 200, 200, 200, 200, 200]);
   assert.equal(peak, 2);
 });
+
+test("moving to a provider not yet tried does not use the retry budget", async () => {
+  const a = await failing(503);
+  const b = await healthy("from-b");
+  const rig = await gatewayFor({
+    upstreams: { openai: openai({ name: "a", baseUrl: a.url }, { name: "b", baseUrl: b.url }) },
+    resilience: { ...fast, retryBudgetRatio: 0, retryBudgetMinPerSecond: 0, retryBudgetMax: 0 },
+  });
+  for (let i = 0; i < 3; i++) {
+    const res = await rig.post();
+    assert.equal(res.status, 200, `request ${i}`);
+    assert.match(await res.text(), /from-b/);
+  }
+  assert.equal(a.seen.length, 3, "the failing provider got one try per request, never more");
+});
+
+test("with the budget empty, a request that has tried every provider stops", async () => {
+  const a = await failing(503);
+  const b = await failing(502);
+  const rig = await gatewayFor({
+    upstreams: { openai: openai({ name: "a", baseUrl: a.url }, { name: "b", baseUrl: b.url }) },
+    resilience: { ...fast, retryBudgetRatio: 0, retryBudgetMinPerSecond: 0, retryBudgetMax: 0 },
+  });
+  assert.equal((await rig.post()).status, 502, "the last answer is relayed");
+  assert.deepEqual([a.seen.length, b.seen.length], [1, 1]);
+});
