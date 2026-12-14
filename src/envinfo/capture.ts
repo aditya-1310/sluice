@@ -47,6 +47,7 @@ export function captureEnv(): EnvInfo {
     cpusAllowed: os.availableParallelism(),
     memTotalMb: Math.round(os.totalmem() / 2 ** 20),
     commit: inRepo ? head : "unknown",
-    dirty: inRepo && git(["status", "--porcelain"]) !== "",
+    // Result files are output, not code: writing them must not mark the run as dirty.
+    dirty: inRepo && git(["status", "--porcelain", "--", ":(top)", ":(top,exclude)results"]) !== "",
   };
 }

@@ -1,4 +1,5 @@
 import type { Result } from "../loadgen/result.ts";
+import type { Summary } from "../stats/summary.ts";
 
 /** Run-to-run variation of one number across repeated runs of the same scenario. */
 export interface Spread {
@@ -23,6 +24,9 @@ export function spread(values: readonly number[]): Spread {
 }
 
 const ms = (us: number) => (us / 1000).toFixed(2);
+/** A summary of no samples holds zeros. Those are not measurements and must not be printed as such. */
+const msOf = (summary: Summary, pick: (s: Summary) => number) =>
+  summary.count === 0 ? "n/a" : ms(pick(summary));
 
 function markdownTable(header: string[], rows: string[][]): string {
   const line = (cells: string[]) => `| ${cells.join(" | ")} |`;
@@ -38,11 +42,11 @@ export function summaryTable(results: readonly Result[]): string {
       String(r.scenario.rate),
       r.achievedRps.toFixed(1),
       `${((failed / Math.max(r.measured, 1)) * 100).toFixed(2)}%`,
-      ms(r.ttftUs.p50Us),
-      ms(r.ttftUs.p99Us),
-      ms(r.totalUs.p50Us),
-      ms(r.totalUs.p99Us),
-      ms(r.schedLagUs.p99Us),
+      msOf(r.ttftUs, (x) => x.p50Us),
+      msOf(r.ttftUs, (x) => x.p99Us),
+      msOf(r.totalUs, (x) => x.p50Us),
+      msOf(r.totalUs, (x) => x.p99Us),
+      msOf(r.schedLagUs, (x) => x.p99Us),
     ];
   });
   return markdownTable(
@@ -73,6 +77,12 @@ export function noiseTable(results: readonly Result[]): string {
   if (results.some((r) => JSON.stringify(r.scenario) !== scenarioKey)) {
     throw new Error("noise table needs runs of the same scenario");
   }
+  if (results.some((r) => r.env.commit !== first.env.commit)) {
+    throw new Error("noise table needs runs of the same commit");
+  }
+  if (results.some((r) => r.totalUs.count === 0)) {
+    throw new Error("noise table needs runs with successful requests; one run has no successful requests");
+  }
 
   const metrics: [string, (r: Result) => number][] = [
     ["ttft p50", (r) => r.ttftUs.p50Us],
@@ -89,6 +99,9 @@ export function noiseTable(results: readonly Result[]): string {
   const { name, rate, durationS, warmupS } = first.scenario;
   return [
     `Noise floor for "${name}": ${results.length} runs, ${rate} rps for ${durationS - warmupS} s each, ${failed} failed requests in total.`,
+    ...(results.some((r) => r.env.dirty)
+      ? ["", "WARNING: at least one run had uncommitted code changes."]
+      : []),
     "",
     markdownTable(["metric", "median ms", "min ms", "max ms", "spread"], rows),
   ].join("\n");
