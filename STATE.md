@@ -2,7 +2,7 @@
 
 Any session or model resuming this work reads this file first. Update it at the end of every step, then commit and push.
 
-Last updated: 2026-12-14 16:30 IST
+Last updated: 2026-12-14 17:00 IST
 
 ## Phase
 
@@ -54,7 +54,7 @@ Still open before M0 is done:
 1. [ ] **Owner:** in a clean Linux copy, run `bench/run-aa.sh` for both A/A scenarios and `bench/cross-check.sh`
        (see `docs/benchmarking.md`), then commit the result folders unchanged.
 2. [ ] Pull request 1 merged (after the owner has looked at it); tag `m0`.
-3. [ ] Animated explainer for M0 (open loop versus closed loop).
+3. [x] Animated explainer for M0: `docs/explainers/open-vs-closed-loop.html`.
 
 Then: milestone M1 (honest v0 proxy and baseline).
 

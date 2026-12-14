@@ -31,6 +31,7 @@ A closed-loop tester sends a request, waits for the reply, then sends the next. 
 seconds, the tester also stops sending for two seconds, so it records one slow request instead of the hundreds
 that real users would have suffered. That mistake is called coordinated omission. An open-loop tester decides
 all send times in advance and keeps to them no matter what. `buildSchedule` produces that timetable.
+Watch it happen in `docs/explainers/open-vs-closed-loop.html`.
 
 **2. Measure from when the request should have been sent.**
 If the generator itself is running late, a user would still have been waiting. So latency starts at the
