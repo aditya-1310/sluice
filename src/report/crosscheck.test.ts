@@ -105,3 +105,12 @@ test("back-filled autocannon latencies are refused", () => {
   const backfilled = theirs(83, 149, { latency: { p50: 83, p90: 149, p99: 186, totalCount: 49_446 } });
   assert.throws(() => crossCheck(ours(146_000, 150_000), backfilled), /synthetic/);
 });
+
+test("a comparison with too few samples is refused instead of passing on nothing", () => {
+  const empty = ours(0, 0, { measured: 0, outcomes: {} });
+  assert.throws(() => crossCheck(empty, theirs(0, 0, { requests: { total: 0 } })), /at least 30/);
+  assert.throws(
+    () => crossCheck(ours(146_000, 150_000), theirs(146, 151, { requests: { total: 12 } })),
+    /at least 30/,
+  );
+});
