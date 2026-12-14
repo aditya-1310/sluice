@@ -1,18 +1,16 @@
 /**
  * Micro-benchmark: the time masking adds to a request, and unmasking to a reply.
- * Run with: node bench/micro/pii.ts [--out samples.json]
+ * Run with: node bench/micro/pii.ts [--out samples.json [--append]]
  *
- * With --out, the raw per-run numbers are saved for `node src/bin/report.ts compare`.
+ * With --out, the raw per-run numbers are saved for `node src/bin/report.ts compare` (see samples.ts).
  *
  * Reports microseconds per call for a request with and without personal data, and for unmasking a
  * whole reply and a streamed one. Compare runs on the same machine only.
  */
-import { writeFileSync } from "node:fs";
 import { maskRequest, type PiiKind, SseUnmasker, unmaskBody } from "../../src/gateway/pii.ts";
+import { sampleOutput } from "./samples.ts";
 
-const outAt = process.argv.indexOf("--out");
-const out = outAt >= 0 ? process.argv[outAt + 1] : undefined;
-const saved: Record<string, number[]> = {};
+const output = sampleOutput("us per call");
 
 const KINDS: PiiKind[] = ["email", "phone", "card", "ssn", "ip"];
 const ROUNDS = 7;
@@ -52,9 +50,10 @@ function measure(name: string, bytes: number, fn: () => void) {
     return Number(process.hrtime.bigint() - startedAt) / iterations / 1000;
   };
   run();
-  const samples = Array.from({ length: ROUNDS }, run).sort((a, b) => a - b);
+  const runs = Array.from({ length: ROUNDS }, run);
+  output.record(name, runs);
+  const samples = [...runs].sort((a, b) => a - b);
   const median = samples[Math.floor(ROUNDS / 2)] as number;
-  saved[name] = samples;
   console.log(`${name.padEnd(34)} ${median.toFixed(1).padStart(8)} us   (${(bytes / 1024).toFixed(1)} KiB)`);
 }
 
@@ -67,8 +66,4 @@ measure("unmask: stream", stream.length, () => {
   u.push(stream);
   u.end();
 });
-if (out !== undefined)
-  writeFileSync(
-    out,
-    `${JSON.stringify({ node: process.version, unit: "us per call", cases: saved }, null, 2)}\n`,
-  );
+output.save();

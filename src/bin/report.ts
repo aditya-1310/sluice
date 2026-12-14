@@ -36,24 +36,34 @@ if (command === "crosscheck" && files.length === 2) {
   }
 }
 if (command === "compare" && files.length === 2) {
-  type Samples = { node: string; unit: string; cases: Record<string, number[]> };
+  type Samples = { node: string; commit?: string; unit: string; cases: Record<string, number[]> };
   const before = readJson(files[0] as string) as Samples;
   const after = readJson(files[1] as string) as Samples;
   if (before.node !== after.node)
     console.error(`warning: different Node versions (${before.node}, ${after.node})`);
+  if (before.unit !== after.unit) {
+    console.error(`cannot compare ${before.unit} with ${after.unit}`);
+    process.exit(2);
+  }
   const rows = Object.keys(before.cases)
     .filter((name) => after.cases[name] !== undefined)
     .map((name) => {
-      const c = compareSamples(before.cases[name] as number[], after.cases[name] as number[]);
+      const b = before.cases[name] as number[];
+      const a = after.cases[name] as number[];
+      const c = compareSamples(b, a);
       const pct = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
-      return `| ${name} | ${c.beforeMedian.toFixed(1)} | ${c.afterMedian.toFixed(1)} | ${pct(c.relativeChange)} | ${c.low.toFixed(1)} to ${c.high.toFixed(1)} | ${c.verdict} |`;
+      const p = c.p < 0.001 ? "<0.001" : c.p.toFixed(3);
+      return `| ${name} | ${b.length} / ${a.length} | ${c.beforeMedian.toFixed(1)} | ${c.afterMedian.toFixed(1)} | ${pct(c.relativeChange)} | ${c.low.toFixed(1)} to ${c.high.toFixed(1)} | ${p} | ${c.verdict} |`;
     });
+  const short = (commit: string | undefined) => (commit ?? "unknown").slice(0, 10);
   console.log(
     [
-      `Medians in ${before.unit}; 95% bootstrap interval for the change; a change under 2% is not claimed.`,
+      `Before ${short(before.commit)}, after ${short(after.commit)}, Node ${after.node}. Medians in ${before.unit}.`,
+      "A change is claimed only when the Mann-Whitney p is below 0.05 and the change is at least 2%;",
+      "the 95% bootstrap interval is a guide to its size.",
       "",
-      "| case | before | after | change | interval | verdict |",
-      "| --- | --- | --- | --- | --- | --- |",
+      "| case | runs | before | after | change | interval | p | verdict |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- |",
       ...rows,
     ].join("\n"),
   );
