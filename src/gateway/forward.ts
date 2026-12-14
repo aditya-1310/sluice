@@ -10,6 +10,7 @@ import { CircuitBreaker } from "./breaker.ts";
 import type { GatewayConfig, ResilienceConfig, UpstreamName, UpstreamTarget } from "./config.ts";
 import { sendError } from "./errors.ts";
 import { RetryBudget } from "./retry-budget.ts";
+import { type Usage, UsageReader } from "./usage.ts";
 
 /** What the access log needs to know about one request. */
 export interface RequestState {
@@ -20,6 +21,12 @@ export interface RequestState {
   target: string | undefined;
   /** Set when the gateway cut a reply short because of the provider. */
   error: "upstream_broke" | "upstream_idle_timeout" | undefined;
+  /** The first provider tried. If the answer came from another one, the request failed over. */
+  firstTarget: string | undefined;
+  /** The status of the provider reply that was relayed, if one was. */
+  relayedStatus: number | undefined;
+  /** Token counts the relayed reply reported, once it has arrived in full. */
+  usage: Usage | undefined;
 }
 
 /**
@@ -196,6 +203,7 @@ export class Forwarder {
       triesOn.set(provider, previousTries + 1);
       state.attempts++;
       state.target = provider.target.name;
+      state.firstTarget ??= provider.target.name;
 
       let outcome = await this.#attempt(provider, req, res, surface, url, body);
       // A reused connection that failed before any answer was almost always closed by the
@@ -268,7 +276,7 @@ export class Forwarder {
           continue;
         }
       }
-      this.#relay(provider, outcome.upstreamReq, outcome.upstreamRes, res, state);
+      this.#relay(provider, outcome.upstreamReq, outcome.upstreamRes, res, state, surface);
       return;
     }
   }
@@ -372,8 +380,16 @@ export class Forwarder {
     upstreamRes: IncomingMessage,
     res: ServerResponse,
     state: RequestState,
+    surface: UpstreamName,
   ): void {
     let clientLeft = false;
+    const status = upstreamRes.statusCode ?? 502;
+    state.relayedStatus = status;
+    // A copy of a successful reply's bytes is watched for the token counts the provider reports.
+    const usageReader =
+      status >= 200 && status < 300
+        ? new UsageReader(String(upstreamRes.headers["content-type"] ?? ""), surface)
+        : undefined;
     // If the provider's reply breaks off, break ours off too. Ending it cleanly
     // would make half an answer look like a whole one.
     const breakReply = (why: "upstream_broke" | "upstream_idle_timeout") => {
@@ -413,16 +429,21 @@ export class Forwarder {
     res.writeHead(upstreamRes.statusCode ?? 502, responseHeaders);
     // Send the headers now rather than with the first chunk, so a stream starts as early as the provider's does.
     res.flushHeaders();
-    upstreamRes.on("data", () => idleTimer.refresh());
+    upstreamRes.on("data", (chunk: Buffer) => {
+      idleTimer.refresh();
+      usageReader?.push(chunk);
+    });
     upstreamRes.pipe(res);
     upstreamRes.on("error", () => breakReply("upstream_broke"));
     // A reply counts as a success for the breaker only once it has arrived in full. Counting it at
     // the headers would reset the failure count every time, so a provider whose replies always
     // break off halfway would never be cut off.
     // An error answer relayed because retries ran out was already counted when it arrived.
-    if (!RETRYABLE_STATUSES.has(upstreamRes.statusCode ?? 502)) {
+    if (!RETRYABLE_STATUSES.has(status)) {
       upstreamRes.on("end", () => provider.breaker.onSuccess());
     }
+    // Registered before the reply is piped on, so the counts are known before the client's reply closes.
+    if (usageReader !== undefined) upstreamRes.on("end", () => (state.usage = usageReader.result()));
     upstreamRes.on("close", () => {
       clearTimeout(idleTimer);
       if (!upstreamRes.complete) breakReply("upstream_broke");
