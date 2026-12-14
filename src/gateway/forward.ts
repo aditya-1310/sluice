@@ -317,8 +317,13 @@ export class Forwarder {
   ): Promise<Attempt> {
     return new Promise((resolve) => {
       // Built from the parsed path and query, never from the raw request line, so the
-      // destination is always the configured provider whatever the client sent.
-      const target = new URL(provider.target.baseUrl + url.pathname + url.search);
+      // destination is always the configured provider whatever the client sent. Providers whose
+      // base URL already ends at a versioned API root (such as /openai/v1 or Gemini's /v1beta/openai)
+      // do not get a second /v1 prepended.
+      const path = /\/v1(?:beta\/openai)?$/.test(provider.target.baseUrl)
+        ? url.pathname.replace(/^\/v1(?=\/)/, "")
+        : url.pathname;
+      const target = new URL(provider.target.baseUrl + path + url.search);
       const headers: OutgoingHttpHeaders = {};
       for (const [name, value] of Object.entries(req.headers)) {
         if (value !== undefined && isForwardedRequestHeader(name)) headers[name] = value;

@@ -560,3 +560,22 @@ test("headers the provider names in Connection are not passed back", async () =>
   assert.equal(res.headers.get("x-internal-hop"), null);
   assert.equal(res.headers.get("x-end-to-end"), "for the client");
 });
+
+test("versioned OpenAI-compatible base URLs (such as Gemini /v1beta/openai or /openai/v1) do not double /v1", async () => {
+  const provider = await upstream((res) => json(res, { data: [] }));
+  const gemini = await gatewayFor({
+    upstreams: { openai: { baseUrl: `${provider.url}/v1beta/openai` } },
+  });
+  const groqV1 = await gatewayFor({
+    upstreams: { openai: { baseUrl: `${provider.url}/openai/v1` } },
+  });
+
+  await fetch(`${gemini.gateway.url}/v1/models`, {
+    headers: { authorization: `Bearer ${gemini.key}` },
+  });
+  await fetch(`${groqV1.gateway.url}/v1/models`, {
+    headers: { authorization: `Bearer ${groqV1.key}` },
+  });
+  assert.equal(provider.seen[0]?.url, "/v1beta/openai/models");
+  assert.equal(provider.seen[1]?.url, "/openai/v1/models");
+});

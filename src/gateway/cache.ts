@@ -238,7 +238,8 @@ export async function embed(
   env: Record<string, string | undefined>,
 ): Promise<number[]> {
   const key = settings.apiKeyEnv === null ? undefined : env[settings.apiKeyEnv];
-  const res = await fetch(`${settings.baseUrl}/v1/embeddings`, {
+  const embeddingsPath = /\/v1(?:beta\/openai)?$/.test(settings.baseUrl) ? "/embeddings" : "/v1/embeddings";
+  const res = await fetch(`${settings.baseUrl}${embeddingsPath}`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
     body: JSON.stringify({ model: settings.model, input: text }),

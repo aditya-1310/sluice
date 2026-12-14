@@ -1,0 +1,12 @@
+node_modules
+results
+notes
+data
+.git
+.github
+.claude
+*.log
+*.cpuprofile
+*.heapprofile
+sluice.json
+usage.jsonl
