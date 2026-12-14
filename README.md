@@ -1,37 +1,166 @@
 # sluice
 
-An LLM gateway built to be measured.
+[![ci](https://github.com/aditya-1310/sluice/actions/workflows/ci.yml/badge.svg)](https://github.com/aditya-1310/sluice/actions/workflows/ci.yml)
+![Node >= 24](https://img.shields.io/badge/node-%3E%3D24-339933)
+![Runtime dependencies: 0](https://img.shields.io/badge/runtime%20dependencies-0-0f172a)
 
-sluice sits between applications and LLM providers (OpenAI-style and Anthropic APIs). It checks a client
-key, swaps in the provider key, forwards the request byte for byte and streams the reply back unchanged.
-Around that it adds what a team running LLM traffic needs:
+An LLM reverse proxy built on Node.js 24 standard libraries, where every latency, reliability, caching and
+personal-data claim is generated from committed benchmark runs.
 
-- **Resilience:** connect, first-byte and idle timeouts, budgeted retries, fallback to a backup provider and
-  circuit breakers, all only before the first byte of a reply reaches the client.
-- **Limits and cost:** per-key request and token limits, and a usage ledger in micro-dollars that reconciles
-  exactly with the provider's own count, cache tokens priced separately.
-- **Caching:** an exact cache and a semantic cache, both scoped per client key, with the semantic cache's
-  false-hit rate measured on public data.
-- **Personal data:** emails, phone numbers, card numbers (Luhn-checked), US SSNs and IP addresses replaced with
-  placeholders before a request leaves, and restored in the reply, streams included.
+[Architecture](#architecture) · [Quick start](#quick-start) · [API surface](#api-surface) · [Deploying](#deploying-docker--render) · [Results](#results) · [Optimization journal](#optimization-journal) · [Design records](#design-records)
 
-What sets it apart is not the feature list but the evidence. Every number below comes from a committed result
-file produced by the benchmark harness, with the noise floor measured first and the method, hardware and
-configuration recorded alongside. Gateways rarely publish more than a headline figure; see
-[docs/research/gateway-landscape.md](docs/research/gateway-landscape.md).
+---
 
-```bash
-npm ci            # dev tools only: TypeScript and Biome; no runtime dependencies
-npm run check     # type check, lint, tests
+## Why this exists
+
+Plenty of LLM gateways exist ([docs/research/gateway-landscape.md](docs/research/gateway-landscape.md)). Most
+publish a single latency figure without hardware, load generator, streaming first-token timing, or error bars,
+and none publish a semantic-cache false-hit rate next to their cost-saving claims.
+
+`sluice` pairs a zero-dependency gateway with its own measuring instruments:
+
+- **Paired open-loop harness:** every scenario runs straight against a deterministic fake provider (`mockllm`)
+  and through the gateway in alternating pairs, recording added time to first token (TTFT) and total latency
+  from the intended send timestamp rather than closed-loop completion.
+- **Noise floor before comparisons:** identical A/A runs establish how much numbers move when nothing changes,
+  and an independent cross-check validates `loadgen` against `autocannon`.
+- **False-hit curves next to cache savings:** semantic-cache thresholds are evaluated on labelled public
+  question pairs so hit rate is never quoted without its wrong-answer rate.
+- **Exact billing reconciliation:** usage is recorded in integer micro-dollars (pricing prompt, completion,
+  cache-read and cache-write tokens separately) and checked against the provider's own ledger under injected
+  5xx errors, 429 rate limits, latency spikes and mid-stream hangs.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Client(["Client SDK"]) --> Auth["1. Parse & SHA-256 Auth"]
+  Auth --> Limit["2. RPM / TPM Token Buckets"]
+  Limit --> PII["3. Deterministic PII Mask"]
+  PII --> Cache{"4. Exact & Semantic Cache"}
+  Cache -- "hit" --> Client
+  Cache -- "miss" --> Route["5. Breaker & Retry Budget"]
+  Route --> Provider(["OpenAI / Groq / Gemini / Anthropic"])
+  Provider -- "SSE / JSON" --> Unmask["6. Stream Unmask & Usage Tee"]
+  Unmask --> Client
+  Unmask -. "settle & batch write" .-> Ledger[("Micro-dollar Ledger")]
 ```
 
-Node 24 runs the TypeScript sources directly; there is no build step.
+Key properties of the request path ([docs/explainers/request-path.html](docs/explainers/request-path.html)):
+
+1. **Byte-exact forwarding by default:** unmasked requests pass through without JSON re-serialisation so
+   upstream provider prompt prefixes stay byte-identical ([ADR 0003](docs/adr/0003-v0-proxy.md)).
+2. **Hashed virtual keys:** configs hold only SHA-256 digests (`keygen.ts`); upstream provider keys live only
+   in environment variables and never appear in logs or client replies.
+3. **Pre-first-byte resilience:** connect, first-byte and idle timeouts, budgeted retries, circuit breakers and
+   ordered provider failover act only before the first response byte is sent to the client; client disconnects
+   do not trip upstream breakers ([ADR 0004](docs/adr/0004-resilience.md)).
+4. **Estimate-then-settle limits:** per-key RPM and TPM buckets reserve an input/output token estimate on
+   admission and reconcile against the provider's reported `usage` when the stream or JSON reply finishes
+   ([ADR 0005](docs/adr/0005-limits-and-ledger.md)).
+5. **Key-scoped exact and semantic caching:** cache entries are isolated per virtual key, system prompt, model,
+   parameters and provider headers, with `x-sluice-cache: off` per-request opt-out
+   ([ADR 0006](docs/adr/0006-cache.md)).
+6. **Streaming-safe PII masking:** rule-based detectors (`email`, `phone`, Luhn-checked `card`, US `ssn`, IPv4
+   `ip`) assign deterministic placeholders (`<EMAIL_1>`) and hold back split `<EMA` / `IL_1>` prefixes across
+   SSE chunk boundaries on the way back; masked requests bypass the cache ([ADR 0007](docs/adr/0007-pii-masking.md)).
+
+---
+
+## Quick start
+
+Requires **Node.js 24+** (native TypeScript execution; no build step and zero runtime packages).
 
 ```bash
-node src/bin/keygen.ts --id my-app            # prints a client key once, and the hash for the config
-cp sluice.example.json sluice.json            # put the hash under "keys"
+npm ci                                            # dev tools only: TypeScript, Biome, autocannon
+npm run check                                     # typecheck, lint, test suite, README table check
+```
+
+Start the gateway locally with a config file:
+
+```bash
+node src/bin/keygen.ts --id my-app                # prints the client key once + its SHA-256 config entry
+cp sluice.example.json sluice.json                # paste the key entry under "keys"
 OPENAI_API_KEY=... node src/bin/sluice.ts --config sluice.json
 ```
+
+Point any OpenAI or Anthropic SDK at the gateway by changing `baseURL` and passing the virtual client key:
+
+```ts
+import OpenAI from "openai";
+
+const client = new OpenAI({
+  baseURL: "http://127.0.0.1:8080/v1",
+  apiKey: process.env.SLUICE_CLIENT_KEY,
+});
+
+const reply = await client.chat.completions.create({
+  model: "openai/gpt-oss-20b",
+  messages: [{ role: "user", content: "Summarise retry budgets in two sentences." }],
+});
+```
+
+---
+
+## API surface
+
+| Method & Path | Surface | Upstream Auth Header Injected | Notes |
+| --- | --- | --- | --- |
+| `POST /v1/chat/completions` | `openai` | `Authorization: Bearer <key>` | JSON and `stream: true` SSE; compatible with OpenAI, Groq and Gemini endpoints |
+| `POST /v1/embeddings` | `openai` | `Authorization: Bearer <key>` | JSON pass-through with PII input masking when enabled |
+| `GET /v1/models` | `openai` | `Authorization: Bearer <key>` | Lists models from the active OpenAI-compatible upstream |
+| `POST /v1/messages` | `anthropic` | `x-api-key: <key>` | Byte-exact JSON and SSE pass-through (`anthropic-version` / `anthropic-beta` preserved) |
+| `POST /v1/messages/count_tokens` | `anthropic` | `x-api-key: <key>` | Token-counting pass-through |
+| `GET /healthz` | gateway | none | Unauthenticated readiness check (`{"status":"ok"}`) |
+
+Client headers recognised by `sluice`:
+
+- `Authorization: Bearer <virtual-key>` or `x-api-key: <virtual-key>`: authenticates against `keys[].sha256`.
+- `x-sluice-cache: off`: skips reading and writing the cache for that request. Every reply carries
+  `x-sluice-cache` (`hit`, `semantic-hit`, `miss` or `off`).
+- `x-request-id`: forwarded upstream and recorded in structured JSON access logs and `usage.jsonl`.
+
+---
+
+## Deploying (Docker / Render)
+
+[Dockerfile](Dockerfile) and [render.yaml](render.yaml) run [src/bin/sluice-env.ts](src/bin/sluice-env.ts) on
+`node:24-alpine` as an unprivileged user with zero external packages. Set `SLUICE_CLIENT_KEY` (or
+`SLUICE_CLIENT_KEY_SHA256`) and one or more provider keys (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`,
+`ANTHROPIC_API_KEY`); when multiple OpenAI-compatible keys are set they form an automatic failover chain, and
+when none is set yet a local `mockllm` fallback answers requests until a live key is added.
+
+```bash
+docker build -t sluice .
+docker run -p 8080:8080 \
+  -e SLUICE_CLIENT_KEY=change-me \
+  -e GROQ_API_KEY=... \
+  -e GEMINI_API_KEY=... \
+  sluice
+```
+
+---
+
+## Repository layout
+
+```text
+src/
+├── bin/          CLI entrypoints: sluice, sluice-env, keygen, mockllm, loadgen, report, cache-eval, pii-eval, readme
+├── gateway/      HTTP proxy, SHA-256 auth, token-bucket limiter, breaker, retry budget, cache, PII masker, ledger
+├── mockllm/      Deterministic fake LLM provider with scripted TTFT, token rate, fault injection and ledger
+├── loadgen/      Open-loop load generator recording intended-send TTFT, total latency and self-monitoring lag
+├── report/       Summary, noise floor, paired overhead, autocannon cross-check, Mann-Whitney compare, usage cost
+├── sse/          Streaming chunk-boundary SSE parser
+├── stats/        Exact nearest-rank percentiles and seeded PRNG
+└── envinfo/      Hardware, kernel, Node/V8, CPU affinity and git-cleanliness capture
+bench/            Benchmark scenarios, fault profiles, micro-benchmarks, public-data eval scripts and runners
+results/          Raw committed benchmark outputs and provenance files
+docs/             ADRs (0001-0008), optimization journal (EXP-01..06), animated HTML explainers and landscape notes
+```
+
+---
 
 ## Results
 
@@ -314,29 +443,40 @@ Source: [micro/m5/pii.txt](results/micro/m5/pii.txt)
 
 <!-- results:end -->
 
+---
+
 ## Optimization journal
 
-Each change made for speed was measured before and after and written up, including the ones that did nothing
-or made things worse: [docs/experiments/](docs/experiments/README.md).
+Every performance change was tested on its own branch against the base commit using alternating processes or
+paired end-to-end runs, judged by an exact Mann-Whitney U test (`p < 0.05`) plus a relative change floor, and
+written up regardless of outcome ([docs/experiments/README.md](docs/experiments/README.md)):
 
-## Deploying (Docker / Render)
+| Experiment | Hypothesis | Verdict |
+| --- | --- | --- |
+| [EXP-01: Single clock read per rate-limit decision](docs/experiments/EXP-01-limiter-clock.md) | Share one `performance.now()` read across buckets in `RateLimiter.admit` | **Kept** (merged) |
+| [EXP-02: Single raw-body scan on clean requests](docs/experiments/EXP-02-pii-single-scan.md) | Skip per-string PII pass when an escape-free body has no raw match | **Not merged** (faster on clean traffic, slower when PII is present) |
+| [EXP-03: Flat `Float32Array` vector storage](docs/experiments/EXP-03-flat-vectors.md) | Pack semantic-cache vectors contiguously in one typed array | **Reverted** (no speedup; dot product dominates) |
+| [EXP-04: Index-based `SseUnmasker` buffer walk](docs/experiments/EXP-04-sse-scan-index.md) | Walk pending SSE text by regex offset instead of slicing per event | **Reverted** (V8 slices are already cheap; exposed build-layout noise) |
+| [EXP-05: Larger V8 young generation](docs/experiments/EXP-05-semi-space.md) | Run the gateway with `--max-semi-space-size=64` to cut p99 GC pauses | **Reverted** (indistinguishable from noise at benchmark load) |
+| [EXP-06: Batched access-log writes](docs/experiments/EXP-06-batched-access-log.md) | Flush JSON access-log lines on a timer instead of per request | **Reverted** (no p99 gain; risks losing lines on crash) |
 
-`Dockerfile` and `render.yaml` run `src/bin/sluice-env.ts` on `node:24-alpine` with zero external packages.
-Set `SLUICE_CLIENT_KEY` (or `SLUICE_CLIENT_KEY_SHA256`) and one or more provider keys (`GROQ_API_KEY`,
-`GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`); when multiple OpenAI-compatible keys are set they
-form a failover chain, and when none is set yet a local `mockllm` fallback answers requests until a key is
-added.
+---
 
-```bash
-docker build -t sluice .
-docker run -p 8080:8080 -e SLUICE_CLIENT_KEY=change-me -e GROQ_API_KEY=... -e GEMINI_API_KEY=... sluice
-```
+## Design records
 
-## Documents
-
-- [PLAN.md](PLAN.md): design, benchmark method and roadmap
-- [docs/benchmarking.md](docs/benchmarking.md): running the harness
-- [docs/adr/](docs/adr/): decisions, one per subsystem
-- [docs/explainers/request-path.html](docs/explainers/request-path.html): animated walk-through of one request (open in a browser)
-- [docs/explainers/open-vs-closed-loop.html](docs/explainers/open-vs-closed-loop.html): why the load generator sends on a timetable and never waits
-- [docs/research/gateway-landscape.md](docs/research/gateway-landscape.md): what already exists and what nobody has measured
+- [PLAN.md](PLAN.md): scope, integrity rules, benchmark methodology and milestone roadmap
+- [docs/benchmarking.md](docs/benchmarking.md): step-by-step instructions to reproduce every measurement
+- [docs/dependencies.md](docs/dependencies.md): why runtime dependencies are zero and what dev/eval tools do
+- [docs/research/gateway-landscape.md](docs/research/gateway-landscape.md): published vendor claims and gaps
+- **Animated HTML explainers** (open directly in a browser):
+  - [docs/explainers/request-path.html](docs/explainers/request-path.html): step-by-step walk-through of one request through `sluice`
+  - [docs/explainers/open-vs-closed-loop.html](docs/explainers/open-vs-closed-loop.html): why closed-loop load generators hide tail-latency stalls
+- **Architecture Decision Records:**
+  - [ADR 0001: Measurement harness](docs/adr/0001-measurement-harness.md)
+  - [ADR 0002: Cross-check method against autocannon](docs/adr/0002-cross-check-method.md)
+  - [ADR 0003: Honest v0 pass-through proxy](docs/adr/0003-v0-proxy.md)
+  - [ADR 0004: Timeouts, retry budget, circuit breaker and failover](docs/adr/0004-resilience.md)
+  - [ADR 0005: Token-bucket rate limits and micro-dollar ledger](docs/adr/0005-limits-and-ledger.md)
+  - [ADR 0006: Exact and semantic caching](docs/adr/0006-cache.md)
+  - [ADR 0007: Streaming-safe personal-data masking](docs/adr/0007-pii-masking.md)
+  - [ADR 0008: Bifrost (Go) comparison, public-data evaluations and generated README](docs/adr/0008-comparison-and-eval.md)
