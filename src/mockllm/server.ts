@@ -142,6 +142,9 @@ export async function startMockServer(
       if (request.stream === true) {
         await sleepUntil(firstTokenAt, clientGone.signal);
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+        // Node holds headers back until the first body write. Send them now, so a reply that
+        // stalls before its first token still looks like "200, then silence" to the client.
+        res.flushHeaders();
         const tokensToSend = hang ? script.hangAfter : script.outputTokens;
         for (let i = 0; i < tokensToSend; i++) {
           // Each token is timed from the first one, so small timer errors do not add up.
