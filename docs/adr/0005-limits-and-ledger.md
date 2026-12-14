@@ -44,7 +44,8 @@ record must agree with what the provider itself counted; that agreement is teste
    provider than the first one tried (a failover usually loses the first provider's prompt cache, so the input
    is paid in full again). Lines are written in batches once a second, never on the request path. A database
    was not needed: nothing queries the ledger while the gateway runs, and an append-only file is the easiest
-   record to audit.
+   record to audit. The file is opened when the gateway starts, so a path that cannot be written stops it
+   at once instead of failing quietly after requests have already been served.
 
 7. **Costs are worked out when reading the ledger, not stored in it.** Prices change; token counts do not. The
    report multiplies counts by a price table (`prices` in the config, dollars per million tokens) using exact
