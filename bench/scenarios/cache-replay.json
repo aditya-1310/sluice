@@ -1,0 +1,12 @@
+{
+  "name": "cache-replay",
+  "url": "http://127.0.0.1:8080/v1/chat/completions",
+  "rate": 100,
+  "durationS": 65,
+  "warmupS": 5,
+  "arrival": "poisson",
+  "seed": 1,
+  "stream": false,
+  "promptWords": 50,
+  "distinctPrompts": 2000
+}

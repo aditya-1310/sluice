@@ -1,0 +1,6 @@
+{"a": "What is the capital of France?", "b": "what is the capital of france", "duplicate": true}
+{"a": "How do I reverse a list in Python?", "b": "How can I reverse a Python list?", "duplicate": true}
+{"a": "What is the capital of France?", "b": "What is the capital of Germany?", "duplicate": false}
+{"a": "How do I bake sourdough bread?", "b": "What is the boiling point of water?", "duplicate": false}
+{"a": "Is it safe to take ibuprofen with coffee?", "b": "Is it safe to take ibuprofen with alcohol?", "duplicate": false}
+{"a": "Convert 10 miles to kilometres", "b": "How many kilometres is 10 miles?", "duplicate": true}
