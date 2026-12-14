@@ -144,3 +144,98 @@ test("a request that is not a JSON chat request cannot be split", () => {
   assert.equal(splitRequest(Buffer.from('{"model":"m"}'), "openai"), undefined);
   assert.equal(splitRequest(Buffer.from('{"messages":[]}'), "openai"), undefined);
 });
+
+test("conversations with tool calls, tool results, images or other non-text parts are never compared", () => {
+  const open = (messages: unknown[]) =>
+    splitRequest(Buffer.from(JSON.stringify({ model: "m", messages })), "openai");
+  const anthropic = (messages: unknown[]) =>
+    splitRequest(Buffer.from(JSON.stringify({ model: "m", messages })), "anthropic");
+  assert.equal(
+    open([{ role: "user", content: [{ type: "image_url", image_url: { url: "cat.png" } }] }]),
+    undefined,
+  );
+  assert.equal(
+    open([
+      { role: "assistant", content: null, tool_calls: [{ id: "1" }] },
+      { role: "user", content: "hi" },
+    ]),
+    undefined,
+  );
+  assert.equal(
+    open([
+      { role: "tool", tool_call_id: "1", content: "rain" },
+      { role: "user", content: "hi" },
+    ]),
+    undefined,
+  );
+  assert.equal(
+    anthropic([
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "1", content: "sun" }] },
+      { role: "user", content: "and tomorrow?" },
+    ]),
+    undefined,
+  );
+  assert.equal(
+    anthropic([
+      {
+        role: "user",
+        content: [
+          { type: "image", source: {} },
+          { type: "text", text: "what is this?" },
+        ],
+      },
+    ]),
+    undefined,
+  );
+});
+
+test("only the last user turn is compared; everything before it must match exactly", () => {
+  const split = (earlier: string, last: string) =>
+    splitRequest(
+      Buffer.from(
+        JSON.stringify({
+          model: "m",
+          messages: [
+            { role: "user", content: earlier },
+            { role: "assistant", content: "ok" },
+            { role: "user", content: last },
+          ],
+        }),
+      ),
+      "openai",
+    );
+  const a = split("Plan a trip to Paris.", "What should I pack?");
+  const b = split("Plan a trip to Paris.", "what should I pack");
+  const c = split("Plan a trip to Iceland.", "What should I pack?");
+  assert.equal(a?.scope, b?.scope);
+  assert.notEqual(a?.scope, c?.scope, "a different history is a different question");
+  assert.equal(a?.text, "What should I pack?");
+});
+
+test("a very long question is not compared", () => {
+  const long = "x ".repeat(10_000);
+  assert.equal(
+    splitRequest(Buffer.from(JSON.stringify({ messages: [{ role: "user", content: long }] })), "openai"),
+    undefined,
+  );
+});
+
+test("search skips entries the caller no longer has, and adding a key again replaces its vector", () => {
+  const index = new VectorIndex(10);
+  index.add([1, 0], "gone");
+  index.add([0.9, 0.1], "alive");
+  assert.equal(index.search([1, 0], 0.5, (key) => key !== "gone")?.key, "alive");
+  index.add([0, 1], "alive");
+  assert.equal(index.size(), 2, "same key, same slot");
+  assert.equal(
+    index.search([0.9, 0.1], 0.99, (key) => key !== "gone"),
+    undefined,
+  );
+});
+
+test("a threshold of exactly 1 still matches an identical vector despite float rounding", () => {
+  const index = new VectorIndex(2);
+  const v = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7];
+  index.add(v, "same");
+  assert.equal(index.search(v, 1)?.key, "same");
+});

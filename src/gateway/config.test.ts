@@ -24,6 +24,7 @@ test("an empty config gets working defaults", () => {
       ttlMs: 3_600_000,
       maxBytes: 64 * 1024 * 1024,
       maxEntryBytes: 1024 * 1024,
+      maxVectors: 20_000,
     },
     maxConnections: 10_000,
     maxSocketsPerUpstream: 512,
@@ -189,4 +190,11 @@ test("cache settings are checked", () => {
   );
   assert.throws(() => validateConfig({ cache: { semantic: { embeddings: { model: "e" } } } }), /baseUrl/);
   assert.throws(() => validateConfig({ cache: { ttl: 5 } }), /ttl/);
+});
+
+test("a cache entry cannot be larger than the whole cache", () => {
+  assert.throws(
+    () => validateConfig({ cache: { exact: true, maxBytes: 1000, maxEntryBytes: 2000 } }),
+    /maxEntryBytes/,
+  );
 });

@@ -149,7 +149,8 @@ test("errors and broken replies are never stored", async () => {
 });
 
 test("a cached stream is replayed as the same stream", async () => {
-  const stream = 'data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: [DONE]\n\n';
+  const stream =
+    'data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":3,"completion_tokens":1}}\n\ndata: [DONE]\n\n';
   const provider = await upstream((res) => {
     res.writeHead(200, { "content-type": "text/event-stream" });
     res.end(stream);
@@ -171,10 +172,15 @@ test("entries expire after the TTL", async () => {
   const rig = await gatewayFor({
     upstreams: { openai: { baseUrl: provider.url, apiKeyEnv: null } },
     resilience: fast,
-    cache: { exact: true, ttlMs: 50 },
+    cache: { exact: true, ttlMs: 400 },
   });
   await (await ask(rig, user("hello"))).text();
-  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(
+    (await ask(rig, user("hello"))).headers.get("x-sluice-cache"),
+    "hit",
+    "stored before it expires",
+  );
+  await new Promise((r) => setTimeout(r, 450));
   assert.equal((await ask(rig, user("hello"))).headers.get("x-sluice-cache"), "miss");
   assert.equal(provider.seen.length, 2);
 });
@@ -241,4 +247,98 @@ test("without a cache configured, replies carry no cache header and nothing is s
   await res.text();
   await (await ask(rig, user("hello"))).text();
   assert.equal(provider.seen.length, 2);
+});
+
+test("a stream that reports no usage is not stored, since the gateway cannot tell it completed properly", async () => {
+  const provider = await upstream((res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.end('event: error\ndata: {"type":"error","error":{"type":"overloaded_error"}}\n\n');
+  });
+  const rig = await gatewayFor({
+    upstreams: { anthropic: { baseUrl: provider.url, apiKeyEnv: null } },
+    resilience: fast,
+    cache: { exact: true },
+  });
+  const send = () =>
+    fetch(`${rig.gateway.url}/v1/messages`, {
+      method: "POST",
+      headers: { "x-api-key": rig.key },
+      body: JSON.stringify({ model: "m", stream: true, messages: user("q") }),
+    });
+  await (await send()).text();
+  assert.equal((await send()).headers.get("x-sluice-cache"), "miss");
+  assert.equal(provider.seen.length, 2);
+});
+
+test("headers that change what the provider does are part of the cache key", async () => {
+  const provider = await countingProvider();
+  const rig = await gatewayFor({
+    upstreams: { openai: { baseUrl: provider.url, apiKeyEnv: null } },
+    resilience: fast,
+    cache: { exact: true },
+  });
+  await (await ask(rig, user("hello"), {}, { "openai-beta": "a" })).text();
+  assert.equal(
+    (await ask(rig, user("hello"), {}, { "openai-beta": "b" })).headers.get("x-sluice-cache"),
+    "miss",
+  );
+  assert.equal(
+    (await ask(rig, user("hello"), {}, { "openai-beta": "a" })).headers.get("x-sluice-cache"),
+    "hit",
+  );
+});
+
+test("every reply says what the cache did, errors included", async () => {
+  const provider = await countingProvider();
+  const rig = await gatewayFor({
+    upstreams: { openai: { baseUrl: provider.url, apiKeyEnv: null } },
+    resilience: fast,
+    cache: { exact: true },
+  });
+  const notFound = await fetch(`${rig.gateway.url}/v1/nothing`, {
+    headers: { authorization: `Bearer ${rig.key}` },
+  });
+  assert.equal(notFound.headers.get("x-sluice-cache"), "miss");
+  const unauthorised = await fetch(`${rig.gateway.url}/v1/chat/completions`, { method: "POST", body: "{}" });
+  assert.equal(unauthorised.headers.get("x-sluice-cache"), "miss");
+});
+
+test("an exact hit is served even when the key has used up its tokens for the minute", async () => {
+  const provider = await countingProvider();
+  const rig = await gatewayFor(
+    {
+      upstreams: { openai: { baseUrl: provider.url, apiKeyEnv: null } },
+      resilience: fast,
+      cache: { exact: true },
+    },
+    {},
+    { tpm: 10 },
+  );
+  await (await ask(rig, user("hello"))).text();
+  const hit = await ask(rig, user("hello"));
+  assert.equal(hit.status, 200);
+  assert.equal(hit.headers.get("x-sluice-cache"), "hit");
+  assert.equal((await ask(rig, user("something else"))).status, 429, "a miss still needs tokens");
+});
+
+test("the semantic cache holds a bounded number of vectors across all scopes", async () => {
+  const provider = await countingProvider();
+  const embeddings = await embeddingsServer();
+  const rig = await gatewayFor({
+    upstreams: { openai: { baseUrl: provider.url, apiKeyEnv: null } },
+    resilience: fast,
+    cache: { semantic: { embeddings: { baseUrl: embeddings, model: "e", apiKeyEnv: null } }, maxVectors: 2 },
+  });
+  await (await ask(rig, user("What is the capital of France?"), { temperature: 0 })).text();
+  await (await ask(rig, user("How do I bake bread?"), { temperature: 0.5 })).text();
+  await (await ask(rig, user("Why is the sky blue?"), { temperature: 0.9 })).text();
+  assert.equal(
+    (await ask(rig, user("what is the capital of france"), { temperature: 0 })).headers.get("x-sluice-cache"),
+    "miss",
+    "the oldest scope was dropped to stay within two vectors",
+  );
+  assert.equal(
+    (await ask(rig, user("why is the sky blue"), { temperature: 0.9 })).headers.get("x-sluice-cache"),
+    "semantic-hit",
+  );
 });
