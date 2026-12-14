@@ -54,6 +54,14 @@ It shows that `loadgen` times a single request the same way an independent tool 
 It does not show that `loadgen` is right under high load. That is covered differently: every result
 records the generator's own scheduling lag and event-loop delay, and a run where those are high is rejected.
 
+## Open question for the experiment log
+
+In the agent's trial of the final method the medians agreed to within a millisecond, and `loadgen` read a few
+milliseconds higher at the 90th percentile, inside the tolerance. A possible reason, not tested: at 5 requests
+per second everything sits idle for about 50 ms between requests, and waking up from idle costs time, whereas
+autocannon's back-to-back requests never let anything go idle. Test it by raising the rate until the idle gap
+is a few milliseconds (about 6.5 requests per second with the steady profile) and seeing whether the gap shrinks.
+
 ## Lesson worth keeping
 
 Two load tools set to "the same rate" can put very different load on a server. The arrival pattern

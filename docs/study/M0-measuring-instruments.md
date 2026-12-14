@@ -24,7 +24,7 @@ so this is the part to understand best.
 6. `src/loadgen/runner.ts`. The hardest file. Read `send` first, then the dispatcher loop.
 7. `docs/adr/0001-measurement-harness.md`. The reasons, in one page.
 
-## The six ideas
+## The seven ideas
 
 **1. Open loop versus closed loop.**
 A closed-loop tester sends a request, waits for the reply, then sends the next. If the server freezes for two
@@ -55,6 +55,12 @@ users notice. The code keeps every sample and sorts them, so the percentile is a
 Run the identical test five times and the numbers still differ a little. That difference is the noise floor.
 A claim like "the gateway adds 0.4 ms" is only meaningful if 0.4 ms is clearly bigger than the noise.
 
+**7. "The same rate" is not the same load.**
+The first cross-check ran both tools at 200 requests per second and they disagreed. The cause was not a clock
+bug. autocannon's rate limit sent 100 requests in the same instant, twice a second; ours sends one every 5 ms.
+A burst of 100 queues up inside the server, so each request really is slower. The arrival pattern is part of
+the test. Read `docs/adr/0002-cross-check-method.md`; it is the best story in M0 to tell in an interview.
+
 ## Try it yourself
 
 1. Run `npm test` and read the test names top to bottom. They describe the behaviour in plain sentences.
@@ -63,7 +69,7 @@ A claim like "the gateway adds 0.4 ms" is only meaningful if 0.4 ms is clearly b
 4. Set `"errorRate": 0.2` in a copy of `bench/profiles/steady.json`, run a scenario, and find the failures in the result file. Check that the latency numbers ignore them.
 5. Break something on purpose: in `sleepUntil`, return immediately. Which tests fail, and why those?
 
-## Ten interview questions
+## Eleven interview questions
 
 1. **What is coordinated omission and how does your load generator avoid it?**
    See idea 1. Send times are fixed before the run; latency is measured from the intended time.
@@ -85,3 +91,6 @@ A claim like "the gateway adds 0.4 ms" is only meaningful if 0.4 ms is clearly b
    The prompt, plus the tokens it actually sent. That rule is what the gateway's cost ledger will be checked against.
 10. **What is a noise floor and what did yours turn out to be?**
     See idea 6. Fill in the second half after running `bench/run-aa.sh` yourself.
+11. **How do you know your home-made load generator is correct?**
+    It is cross-checked against autocannon, one request at a time, on the same target. The first attempt at a
+    loaded comparison failed, and finding out why (bursty versus even arrivals) is documented in ADR 0002.

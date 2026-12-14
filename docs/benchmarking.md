@@ -32,6 +32,20 @@ Close other programs first. Copy the result folder back into the repo and commit
 How to read the table: the "spread" column is the largest difference between identical runs, as a
 percentage of the median. A later difference between two setups only counts if it is clearly larger.
 
+## The cross-check against autocannon
+
+Checks that the load generator times a request the same way an established tool does. This one needs the
+dev tools, so run `npm ci` in the Linux copy first:
+
+```bash
+npm ci
+bench/cross-check.sh
+```
+
+It takes about two and a half minutes and writes `results/cross-check/<time>-cross-check/` with both tools'
+raw output and a `cross-check.md` table. The script exits with an error if the tools disagree.
+Why it compares one request at a time and not a loaded run: `docs/adr/0002-cross-check-method.md`.
+
 ## Checking a run before trusting it
 
 Every result file reports on the load generator itself. Throw the run away if:

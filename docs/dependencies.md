@@ -14,3 +14,4 @@ None. The fake provider, the load generator and the report tool use only Node 24
 | `typescript` | Type checking (`tsc --noEmit`). Node runs the `.ts` files itself by stripping types, so nothing is compiled. |
 | `@types/node` | Types for Node's built-in modules. |
 | `@biomejs/biome` | Formatter and linter in one tool, instead of ESLint plus Prettier and their plugins. |
+| `autocannon` | An established HTTP load tester, used only by `bench/cross-check.sh` to check our load generator against an independent tool. Pulls in about a hundred small packages, none of which ship with the gateway. |
