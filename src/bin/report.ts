@@ -1,0 +1,34 @@
+import { readFileSync } from "node:fs";
+import type { Result } from "../loadgen/result.ts";
+import { type AutocannonResult, crossCheck } from "../report/crosscheck.ts";
+import { noiseTable, summaryTable } from "../report/report.ts";
+
+const usage = `usage:
+  node src/bin/report.ts summary <result.json>...
+  node src/bin/report.ts noise <result.json>...
+  node src/bin/report.ts crosscheck <loadgen-result.json> <autocannon.json>`;
+
+const [command, ...files] = process.argv.slice(2);
+const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
+
+if (command === "crosscheck" && files.length === 2) {
+  // Exit codes: 0 the tools agree, 1 they disagree, 2 the runs could not be compared at all.
+  try {
+    const check = crossCheck(
+      readJson(files[0] as string) as Result,
+      readJson(files[1] as string) as AutocannonResult,
+    );
+    console.log(check.table);
+    process.exit(check.pass ? 0 : 1);
+  } catch (error) {
+    console.error(`cross-check not possible: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(2);
+  }
+}
+if ((command !== "summary" && command !== "noise") || files.length === 0) {
+  console.error(usage);
+  process.exit(2);
+}
+
+const results = files.map((file) => readJson(file) as Result);
+console.log(command === "noise" ? noiseTable(results) : summaryTable(results));

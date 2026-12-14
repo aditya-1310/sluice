@@ -32,3 +32,8 @@ Thumbs.db
 
 # third-party agent skills (see docs/research/agent-skills.md for sources and pinned commits)
 .claude/skills/
+
+# node
+node_modules/
+*.cpuprofile
+*.heapprofile

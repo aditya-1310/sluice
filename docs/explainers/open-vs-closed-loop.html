@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sluice: why the load generator never waits</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --panel: #ffffff; --ink: #1c1b19; --muted: #6b675f; --line: #d9d4c8;
+    --accent: #0b6e69; --accent-soft: #d8eeec; --bad: #b3261e; --bad-soft: #f6dedb; --freeze: #efe6cf;
+    --mono: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141513; --panel: #1d1f1c; --ink: #ecebe6; --muted: #a09c92; --line: #34372f;
+      --accent: #5cc8c0; --accent-soft: #19403d; --bad: #f2867d; --bad-soft: #4a2320; --freeze: #3a3524;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 20px; max-width: 72ch; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .label { font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-right: 4px; }
+  button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+  .spacer { flex: 1; }
+  .clock { font: .85rem var(--mono); color: var(--muted); }
+  .lane { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px 12px; margin-bottom: 14px; }
+  .lane h2 { font-size: 1.05rem; margin: 0; }
+  .lane .how { color: var(--muted); margin: 2px 0 8px; font-size: .92rem; }
+  svg { width: 100%; height: auto; display: block; }
+  .axis text { font: 11px var(--mono); fill: var(--muted); }
+  .axis line { stroke: var(--line); }
+  .freeze { fill: var(--freeze); }
+  .freeze-label { font: 11px var(--mono); fill: var(--muted); }
+  .req { fill: var(--accent); }
+  .req.slow { fill: var(--bad); }
+  .playhead { stroke: var(--ink); stroke-width: 1.5; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+  @media (max-width: 640px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat { border-top: 2px solid var(--line); padding-top: 6px; }
+  .stat .k { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .stat .v { font: 1.25rem var(--mono); }
+  .stat.alarm { border-color: var(--bad); } .stat.alarm .v { color: var(--bad); }
+  .verdict { border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin-top: 18px; max-width: 76ch; min-height: 4.5em; }
+  .verdict strong { color: var(--bad); }
+  .foot { color: var(--muted); font-size: .88rem; margin-top: 18px; max-width: 76ch; }
+  code { font-family: var(--mono); font-size: .9em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Why the load generator never waits</h1>
+  <p class="sub">Two test tools aim two requests a second at the same server. Three seconds in, the server freezes. Watch what each tool records. The only difference between them is when they decide to send the next request.</p>
+
+  <div class="bar" id="freezeChoice" role="group" aria-label="How long the server freezes">
+    <span class="label">Server freezes for</span>
+    <button data-f="1" aria-pressed="false">1 second</button>
+    <button data-f="2" aria-pressed="true">2 seconds</button>
+    <button data-f="3" aria-pressed="false">3 seconds</button>
+  </div>
+  <div class="bar">
+    <button id="play">Play</button>
+    <button id="restart">Restart</button>
+    <span class="spacer"></span>
+    <span class="clock" id="clock"></span>
+  </div>
+
+  <section class="lane">
+    <h2>Closed loop</h2>
+    <p class="how">Send a request, wait for the reply, pause, send the next. Most simple test tools work this way.</p>
+    <svg id="closedSvg" viewBox="0 0 1000 86" role="img" aria-label="Timeline of closed-loop requests"></svg>
+    <div class="stats" id="closedStats"></div>
+  </section>
+
+  <section class="lane">
+    <h2>Open loop</h2>
+    <p class="how">Send on a fixed timetable, one every half second, whatever the server does. This is what <code>loadgen</code> does.</p>
+    <svg id="openSvg" viewBox="0 0 1000 150" role="img" aria-label="Timeline of open-loop requests"></svg>
+    <div class="stats" id="openStats"></div>
+  </section>
+
+  <p class="verdict" id="verdict" aria-live="polite"></p>
+  <p class="foot">Each bar is one request: it starts when the request is sent and ends when the reply arrives. Red bars waited more than 300 ms. The numbers are computed from the bars on screen with the same nearest-rank percentile as <code>src/stats/summary.ts</code>. The closed-loop mistake has a name, coordinated omission: the tool and the server slow down together, so the tool misses the requests that would have hurt.</p>
+</main>
+
+<script>
+const END_S = 10, FREEZE_AT = 3, SERVICE_S = 0.1, GAP_S = 0.5, SLOW_S = 0.3;
+const X0 = 40, X1 = 985, ROW_H = 16, TOP = 26;
+const x = t => X0 + (t / END_S) * (X1 - X0);
+const $ = id => document.getElementById(id);
+const svgNS = "http://www.w3.org/2000/svg";
+
+let freezeS = 2, now = 0, playing = false, lastFrame = 0, closed = [], open = [];
+
+// The server answers in 100 ms, except that nothing is answered while it is frozen.
+function replyTime(sentAt) {
+  const normal = sentAt + SERVICE_S, freezeEnd = FREEZE_AT + freezeS;
+  return normal > FREEZE_AT && sentAt < freezeEnd ? freezeEnd + SERVICE_S : normal;
+}
+function simulate() {
+  closed = []; open = [];
+  // Closed loop: the next send time depends on when the last reply arrived.
+  for (let t = 0; t < END_S; ) {
+    const done = replyTime(t);
+    closed.push({ sent: t, done, row: 0 });
+    t = done + (GAP_S - SERVICE_S);
+  }
+  // Open loop: every send time is known before the run starts.
+  for (let i = 0; i * GAP_S < END_S; i++) {
+    const sent = i * GAP_S;
+    open.push({ sent, done: replyTime(sent), row: 0 });
+  }
+  // Overlapping bars go on separate rows.
+  const rowFreeAt = [];
+  for (const r of open) {
+    let row = rowFreeAt.findIndex(free => free <= r.sent);
+    if (row < 0) row = rowFreeAt.length;
+    rowFreeAt[row] = r.done + 0.05;
+    r.row = row;
+  }
+}
+function el(name, attrs, text) {
+  const node = document.createElementNS(svgNS, name);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function draw(svg, requests, height) {
+  svg.replaceChildren();
+  svg.append(el("rect", { class: "freeze", x: x(FREEZE_AT), y: 14, width: x(FREEZE_AT + freezeS) - x(FREEZE_AT), height: height - 30 }));
+  svg.append(el("text", { class: "freeze-label", x: x(FREEZE_AT) + 4, y: 11 }, "server frozen"));
+  const axis = el("g", { class: "axis" });
+  for (let s = 0; s <= END_S; s++) {
+    axis.append(el("line", { x1: x(s), x2: x(s), y1: height - 16, y2: height - 12 }));
+    axis.append(el("text", { x: x(s), y: height - 1, "text-anchor": "middle" }, s + " s"));
+  }
+  axis.append(el("line", { x1: X0, x2: X1, y1: height - 16, y2: height - 16 }));
+  svg.append(axis);
+  for (const r of requests) {
+    if (r.sent > now) continue;
+    const end = Math.min(r.done, now);
+    svg.append(el("rect", {
+      class: "req" + (r.done - r.sent > SLOW_S ? " slow" : ""), rx: 3,
+      x: x(r.sent), y: TOP + r.row * ROW_H, width: Math.max(2, x(end) - x(r.sent)), height: ROW_H - 5,
+    }));
+  }
+  svg.append(el("line", { class: "playhead", x1: x(now), x2: x(now), y1: 14, y2: height - 16 }));
+}
+function percentile(sorted, p) { return sorted[Math.max(Math.ceil(p * sorted.length / 100), 1) - 1]; }
+function measure(requests) {
+  const finished = requests.filter(r => r.done <= now).map(r => r.done - r.sent).sort((a, b) => a - b);
+  return {
+    sent: requests.filter(r => r.sent <= now).length,
+    slow: finished.filter(w => w > SLOW_S).length,
+    worst: finished.length ? finished[finished.length - 1] : 0,
+    p90: finished.length ? percentile(finished, 90) : 0,
+  };
+}
+const ms = s => Math.round(s * 1000) + " ms";
+function showStats(node, m) {
+  const cell = (k, v, alarm) => `<div class="stat${alarm ? " alarm" : ""}"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+  node.innerHTML = cell("requests sent", m.sent) + cell("slow replies seen", m.slow, m.slow > 0)
+    + cell("worst wait", ms(m.worst), m.worst > SLOW_S) + cell("90th percentile", ms(m.p90), m.p90 > SLOW_S);
+}
+function render() {
+  draw($("closedSvg"), closed, 86);
+  draw($("openSvg"), open, 150);
+  const c = measure(closed), o = measure(open);
+  showStats($("closedStats"), c); showStats($("openStats"), o);
+  $("clock").textContent = now.toFixed(1) + " s of " + END_S + " s";
+  if (now < FREEZE_AT) {
+    $("verdict").textContent = "Before the freeze both tools send two requests a second and report the same thing.";
+  } else if (now < END_S) {
+    $("verdict").textContent = "During the freeze the closed-loop tool is stuck waiting for one reply, so it sends nothing. The open-loop tool keeps to its timetable, and its requests pile up, as real users would.";
+  } else {
+    $("verdict").innerHTML = `Same server, same freeze. The closed-loop tool sent ${c.sent} requests and saw <strong>${c.slow} slow reply</strong>; its 90th percentile is ${ms(c.p90)}, as if nothing had happened. The open-loop tool sent ${o.sent} and saw <strong>${o.slow} slow replies</strong>; its 90th percentile is ${ms(o.p90)}. Users do not stop arriving because a server is slow, so the open-loop number is the honest one.`;
+  }
+}
+function frame(ts) {
+  if (!playing) return;
+  now = Math.min(END_S, now + ((ts - lastFrame) / 1000) * 1.25);
+  lastFrame = ts;
+  render();
+  if (now >= END_S) { playing = false; $("play").textContent = "Play"; return; }
+  requestAnimationFrame(frame);
+}
+function play() {
+  if (now >= END_S) now = 0;
+  playing = true; $("play").textContent = "Pause";
+  lastFrame = performance.now(); requestAnimationFrame(frame);
+}
+function pause() { playing = false; $("play").textContent = "Play"; }
+$("play").onclick = () => (playing ? pause() : play());
+$("restart").onclick = () => { pause(); now = 0; render(); };
+$("freezeChoice").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  pause(); freezeS = Number(b.dataset.f); now = 0;
+  document.querySelectorAll("#freezeChoice button").forEach(n => n.setAttribute("aria-pressed", n === b));
+  simulate(); render();
+};
+simulate();
+// Without animation, show the finished picture straight away.
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) now = END_S;
+render();
+</script>
+</body>
+</html>

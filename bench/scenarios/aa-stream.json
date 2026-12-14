@@ -1,0 +1,11 @@
+{
+  "name": "aa-stream",
+  "url": "http://127.0.0.1:9000/v1/chat/completions",
+  "rate": 200,
+  "durationS": 35,
+  "warmupS": 5,
+  "arrival": "constant",
+  "seed": 1,
+  "stream": true,
+  "promptWords": 50
+}
