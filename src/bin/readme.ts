@@ -27,7 +27,8 @@ const SECTIONS: ResultSection[] = [
   },
   {
     title: "Cross-check of the load generator against autocannon",
-    intro: "Both tools time the same requests one at a time (docs/adr/0002-cross-check-method.md).",
+    intro:
+      "Both tools time the same requests one at a time ([ADR 0002](docs/adr/0002-cross-check-method.md)).",
     label: "cross-check",
     suffix: "-cross-check",
     file: "cross-check.md",
@@ -57,7 +58,7 @@ const SECTIONS: ResultSection[] = [
   {
     title: "Compared with Bifrost (Go): sluice, streamed",
     intro:
-      "sluice and Bifrost measured in the same session with the same scenario, fake provider and CPU pinning (ADR 0008). sluice runs with virtual-key auth and its access log enabled; Bifrost runs with logging, stores and inference auth disabled, the closest it comes to a pass-through. Both configs are saved in their run folders.",
+      "sluice and Bifrost measured in the same session with the same scenario, fake provider and CPU pinning ([ADR 0008](docs/adr/0008-comparison-and-eval.md)). sluice runs with virtual-key auth and its access log enabled; Bifrost runs with logging, stores and inference auth disabled, the closest it comes to a pass-through. Both configs are saved in their run folders.",
     label: "m7-sluice",
     suffix: "-compare-stream",
     file: "overhead.md",
@@ -116,15 +117,15 @@ const SECTIONS: ResultSection[] = [
   {
     title: "Personal-data detection on a public labelled set",
     intro:
-      "Precision and recall per kind on a fixed sample of English texts from ai4privacy/pii-masking-200k (ADR 0008). The dataset holds synthetic card numbers that often fail the Luhn check, non-US social numbers, and unlabelled numeric classes (IMEIs, account numbers, IBANs) left in the text so false triggers count against precision.",
+      "Precision and recall per kind on a fixed sample of English texts from ai4privacy/pii-masking-200k ([ADR 0008](docs/adr/0008-comparison-and-eval.md)). The dataset holds synthetic card numbers that often fail the Luhn check, non-US social numbers, and unlabelled numeric classes (IMEIs, account numbers, IBANs) left in the text so false triggers count against precision.",
     label: "pii-eval",
     suffix: "-ai4privacy",
     file: "pii-eval.md",
   },
   {
     title: "Rate limiter, time per request",
-    intro: "Micro-benchmark, one thread, before EXP-01 (which cut it by about 40%; docs/experiments/).",
-    label: "micro/m5",
+    intro: "Micro-benchmark, one thread ([EXP-01](docs/experiments/EXP-01-limiter-clock.md)).",
+    label: "micro/m6",
     suffix: "",
     file: "limiter.txt",
   },

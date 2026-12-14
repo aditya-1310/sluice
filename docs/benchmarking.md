@@ -157,7 +157,7 @@ Semantic-cache threshold sweep on Quora Question Pairs (with `BAAI/bge-small-en-
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install fastembed pyarrow
+.venv/bin/pip install fastembed==0.9.1 pyarrow==26.0.1
 PYTHON=.venv/bin/python bench/run-evals.sh
 ```
 

@@ -108,7 +108,11 @@ else
   "${PIN_GATEWAY[@]}" node src/bin/sluice.ts --config "$OUT/gateway-config.json" >"$OUT/gateway-access.log" 2>"$OUT/gateway.log" &
 fi
 GATEWAY=$!
-trap 'kill "$MOCK" "$GATEWAY" 2>/dev/null || true' EXIT
+cleanup() {
+  kill "$MOCK" "$GATEWAY" 2>/dev/null || true
+  wait "$MOCK" "$GATEWAY" 2>/dev/null || true
+}
+trap cleanup EXIT
 
 # Bifrost prepares its stores on first start, so it gets longer than sluice.
 for _ in $(seq 300); do

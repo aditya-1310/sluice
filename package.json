@@ -12,7 +12,7 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "node --test \"src/**/*.test.ts\"",
-    "check": "npm run typecheck && npm run lint && npm test",
+    "check": "npm run typecheck && npm run lint && npm test && node src/bin/readme.ts --check",
     "sluice": "node src/bin/sluice.ts",
     "keygen": "node src/bin/keygen.ts",
     "mockllm": "node src/bin/mockllm.ts",

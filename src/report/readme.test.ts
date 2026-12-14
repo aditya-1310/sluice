@@ -49,3 +49,17 @@ test("only the text between the markers is replaced", () => {
   assert.equal(replaceBlock(readme, `${START}\nnew\n${END}`), `intro\n${START}\nnew\n${END}\noutro\n`);
   assert.throws(() => replaceBlock("no markers", "x"), /markers/);
 });
+
+test("a trailing slash on the results root does not clip link paths", () => {
+  const root = `${fixture()}/`;
+  const block = resultsBlock(root, [
+    {
+      title: "Noise",
+      intro: "How much runs move.",
+      label: "noise-floor",
+      suffix: "-aa-stream",
+      file: "noise-floor.md",
+    },
+  ]);
+  assert.match(block, /Source: \[noise-floor\/20260102T000000Z-2-aa-stream\/noise-floor\.md\]/);
+});

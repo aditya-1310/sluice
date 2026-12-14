@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative as relativePath } from "node:path";
 
 /** One table in the README, copied from the newest matching result folder. */
 export interface ResultSection {
@@ -49,7 +49,7 @@ export function resultsBlock(root: string, sections: readonly ResultSection[], l
       parts.push("Not run.", "");
       continue;
     }
-    const relative = run.slice(root.length + 1).replaceAll("\\", "/");
+    const relative = relativePath(root, run).replaceAll("\\", "/");
     const text = readFileSync(path, "utf8").trim();
     parts.push(section.file.endsWith(".md") ? text : `\`\`\`\n${text}\n\`\`\``, "");
     parts.push(`Source: [${relative}/${section.file}](${linkBase}/${relative}/${section.file})`, "");

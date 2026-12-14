@@ -5,8 +5,8 @@ for src/bin/pii-eval.ts.
 
     .venv/bin/python bench/eval/fetch_pii.py --samples 5000 --out data/raw/ai4privacy-samples.jsonl
 
-The raw dataset is downloaded to data/raw/ and never committed, in line with its licence. Because the
-shuffle uses a fixed seed (1), rerunning this script produces the exact same sample.
+The raw dataset is downloaded to data/raw/ and never committed, in line with its licence. The source file is
+verified by SHA-256 and shuffled with a fixed seed (1), so rerunning this script produces the exact same sample.
 
 Label mapping to sluice's five rule-based detectors (ADR 0007):
   EMAIL            -> email
@@ -20,12 +20,14 @@ so any false trigger on them still counts against precision.
 """
 
 import argparse
+import hashlib
 import json
 import random
 import urllib.request
 from pathlib import Path
 
 URL = "https://huggingface.co/datasets/ai4privacy/pii-masking-200k/resolve/main/english_pii_43k.jsonl"
+EXPECTED_SHA256 = "1a7aac12051b87390a18fe8ece2010cfa8c1631e0b69c46e6ed5a995b374a7f8"
 
 DIRECT_MAP = {
     "EMAIL": "email",
@@ -34,6 +36,15 @@ DIRECT_MAP = {
     "SSN": "ssn",
     "IPV4": "ip",
 }
+
+
+def sha256_of(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--samples", type=int, default=5000)
@@ -44,7 +55,12 @@ out = Path(args.out)
 out.parent.mkdir(parents=True, exist_ok=True)
 source = out.parent / "english_pii_43k.jsonl"
 if not source.exists():
-    urllib.request.urlretrieve(URL, source)
+    tmp = source.with_suffix(".jsonl.part")
+    urllib.request.urlretrieve(URL, tmp)
+    tmp.replace(source)
+digest = sha256_of(source)
+if digest != EXPECTED_SHA256:
+    raise RuntimeError(f"SHA-256 mismatch for {source}: got {digest}, expected {EXPECTED_SHA256}")
 
 rows = []
 with source.open("r", encoding="utf-8") as f:

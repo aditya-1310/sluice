@@ -79,7 +79,7 @@ Source: [noise-floor/20261214T091937Z-469-aa-nonstream/noise-floor.md](results/n
 
 ### Cross-check of the load generator against autocannon
 
-Both tools time the same requests one at a time (docs/adr/0002-cross-check-method.md).
+Both tools time the same requests one at a time ([ADR 0002](docs/adr/0002-cross-check-method.md)).
 
 Cross-check on "cross-check": loadgen measured 300 requests at 5 rps, autocannon 408 one after another.
 
@@ -138,7 +138,7 @@ Source: [v0/20261214T094526Z-1636-aa-stream/overhead.md](results/v0/20261214T094
 
 ### Compared with Bifrost (Go): sluice, streamed
 
-sluice and Bifrost measured in the same session with the same scenario, fake provider and CPU pinning (ADR 0008). sluice runs with virtual-key auth and its access log enabled; Bifrost runs with logging, stores and inference auth disabled, the closest it comes to a pass-through. Both configs are saved in their run folders.
+sluice and Bifrost measured in the same session with the same scenario, fake provider and CPU pinning ([ADR 0008](docs/adr/0008-comparison-and-eval.md)). sluice runs with virtual-key auth and its access log enabled; Bifrost runs with logging, stores and inference auth disabled, the closest it comes to a pass-through. Both configs are saved in their run folders.
 
 Gateway overhead on "compare-stream": 5 pairs, 200 rps for 30 s per run, 6000 requests per run.
 
@@ -271,7 +271,7 @@ Source: [cache-eval/20261214T113832Z-366-qqp/cache-eval.md](results/cache-eval/2
 
 ### Personal-data detection on a public labelled set
 
-Precision and recall per kind on a fixed sample of English texts from ai4privacy/pii-masking-200k (ADR 0008). The dataset holds synthetic card numbers that often fail the Luhn check, non-US social numbers, and unlabelled numeric classes (IMEIs, account numbers, IBANs) left in the text so false triggers count against precision.
+Precision and recall per kind on a fixed sample of English texts from ai4privacy/pii-masking-200k ([ADR 0008](docs/adr/0008-comparison-and-eval.md)). The dataset holds synthetic card numbers that often fail the Luhn check, non-US social numbers, and unlabelled numeric classes (IMEIs, account numbers, IBANs) left in the text so false triggers count against precision.
 
 5000 labelled samples.
 
@@ -287,16 +287,16 @@ Source: [pii-eval/20261214T113832Z-366-ai4privacy/pii-eval.md](results/pii-eval/
 
 ### Rate limiter, time per request
 
-Micro-benchmark, one thread, before EXP-01 (which cut it by about 40%; docs/experiments/).
+Micro-benchmark, one thread ([EXP-01](docs/experiments/EXP-01-limiter-clock.md)).
 
 ```
 node v24.22.1
-1 key                        median 345.9 ns/request   (min 318.4, max 409.4, 7 runs of 2000000)
-1,000 keys                   median 368.0 ns/request   (min 366.3, max 418.0, 7 runs of 2000000)
-100,000 keys                 median 460.0 ns/request   (min 438.6, max 500.3, 7 runs of 2000000)
+1 key                        median 187.1 ns/request   (min 181.2, max 205.6, 7 runs of 2000000)
+1,000 keys                   median 216.7 ns/request   (min 195.6, max 242.0, 7 runs of 2000000)
+100,000 keys                 median 288.2 ns/request   (min 274.4, max 304.4, 7 runs of 2000000)
 ```
 
-Source: [micro/m5/limiter.txt](results/micro/m5/limiter.txt)
+Source: [micro/m6/limiter.txt](results/micro/m6/limiter.txt)
 
 ### Masking, time per call
 

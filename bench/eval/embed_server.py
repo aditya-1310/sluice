@@ -1,7 +1,7 @@
 """
 A local OpenAI-style embeddings endpoint, for the semantic cache and for src/bin/cache-eval.ts.
 
-    python3 -m venv .venv && .venv/bin/pip install fastembed==0.7.3
+    python3 -m venv .venv && .venv/bin/pip install fastembed==0.9.1
     .venv/bin/python bench/eval/embed_server.py --port 9100 [--model BAAI/bge-small-en-v1.5]
 
 POST /v1/embeddings with {"model": "...", "input": "text" | ["text", ...]} returns
@@ -42,16 +42,29 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/v1/embeddings":
             self._send(404, {"error": "not found"})
             return
-        length = int(self.headers.get("content-length") or 0)
+        try:
+            length = int(self.headers.get("content-length") or 0)
+            if length <= 0:
+                raise ValueError("content-length must be a positive integer")
+        except ValueError as error:
+            self._send(400, {"error": str(error)})
+            return
         if length > MAX_BODY:
             self._send(413, {"error": "request too large"})
             return
         try:
             request = json.loads(self.rfile.read(length))
-            texts = request["input"]
-            texts = [texts] if isinstance(texts, str) else texts
+            if not isinstance(request, dict) or "input" not in request:
+                raise ValueError("request must be a JSON object with an input field")
+            raw_input = request["input"]
+            if isinstance(raw_input, str):
+                texts = [raw_input]
+            elif isinstance(raw_input, list):
+                texts = raw_input
+            else:
+                raise ValueError("input must be a string or a non-empty list of strings")
             if not texts or not all(isinstance(t, str) for t in texts):
-                raise ValueError("input must be a string or a list of strings")
+                raise ValueError("input must be a string or a non-empty list of strings")
         except (ValueError, KeyError, TypeError) as error:
             self._send(400, {"error": str(error)})
             return
