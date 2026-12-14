@@ -483,15 +483,16 @@ export class SseUnmasker {
 
   push(chunk: Buffer): Buffer {
     this.#pending += this.#decoder.write(chunk);
+    // Walks the pending text by position and cuts off what was used only once at the end, instead of
+    // re-slicing it after every event (a chunk can hold many events).
+    const boundary = /\r?\n\r?\n/g;
     let out = "";
-    for (
-      let match = /\r?\n\r?\n/.exec(this.#pending);
-      match !== null;
-      match = /\r?\n\r?\n/.exec(this.#pending)
-    ) {
-      out += this.#rewrite(this.#pending.slice(0, match.index));
-      this.#pending = this.#pending.slice(match.index + match[0].length);
+    let start = 0;
+    for (let match = boundary.exec(this.#pending); match !== null; match = boundary.exec(this.#pending)) {
+      out += this.#rewrite(this.#pending.slice(start, match.index));
+      start = match.index + match[0].length;
     }
+    if (start > 0) this.#pending = this.#pending.slice(start);
     return Buffer.from(out);
   }
 
