@@ -57,7 +57,7 @@ const SECTIONS: ResultSection[] = [
   {
     title: "Compared with Bifrost (Go): sluice, streamed",
     intro:
-      "sluice and Bifrost measured in the same session with the same scenario, fake provider and cores. Bifrost's configuration is published with its run (request logging off, the closest it comes to a pass-through).",
+      "sluice and Bifrost measured in the same session with the same scenario, fake provider and CPU pinning (ADR 0008). sluice runs with virtual-key auth and its access log enabled; Bifrost runs with logging, stores and inference auth disabled, the closest it comes to a pass-through. Both configs are saved in their run folders.",
     label: "m7-sluice",
     suffix: "-compare-stream",
     file: "overhead.md",
@@ -116,7 +116,7 @@ const SECTIONS: ResultSection[] = [
   {
     title: "Personal-data detection on a public labelled set",
     intro:
-      "Precision and recall per kind on a fixed sample of English texts from a public PII dataset (see the run folder for the exact source and label mapping).",
+      "Precision and recall per kind on a fixed sample of English texts from ai4privacy/pii-masking-200k (ADR 0008). The dataset holds synthetic card numbers that often fail the Luhn check, non-US social numbers, and unlabelled numeric classes (IMEIs, account numbers, IBANs) left in the text so false triggers count against precision.",
     label: "pii-eval",
     suffix: "-ai4privacy",
     file: "pii-eval.md",

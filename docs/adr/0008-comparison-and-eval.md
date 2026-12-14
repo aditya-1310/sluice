@@ -13,8 +13,8 @@ labelled datasets, and the README tables are generated directly from `results/`.
    plain Linux processes pinned to the same CPU core, against the same `mockllm` process and load generator on
    their own cores, on `bench/scenarios/compare-stream.json` and `compare-nonstream.json` (`model:
    "openai/mock-model"`, which Bifrost uses to route to its OpenAI provider and `mockllm` echoes back).
-   Bifrost's config has `enable_logging: false` and no virtual-key check — the closest it comes to a pure
-   pass-through — while sluice runs with its default virtual-key check and access log enabled. Both configs are
+   Bifrost's config has `enable_logging: false`, stores off and no inference auth (the closest it comes to a
+   pure pass-through), while sluice runs with its default virtual-key check and access log enabled. Both configs are
    saved inside their result folders so the difference in work done is explicit rather than hidden.
 
 2. **Semantic-cache evaluation on Quora Question Pairs with a local CPU embedding model.** `bench/eval/fetch_qqp.py`

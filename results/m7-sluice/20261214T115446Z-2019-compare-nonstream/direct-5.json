@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "scenario": {
+    "name": "compare-nonstream",
+    "url": "http://127.0.0.1:9000/v1/chat/completions",
+    "rate": 200,
+    "durationS": 35,
+    "warmupS": 5,
+    "arrival": "constant",
+    "seed": 1,
+    "stream": false,
+    "includeUsage": false,
+    "model": "openai/mock-model",
+    "promptWords": 50,
+    "timeoutMs": 30000,
+    "maxInFlight": 10000,
+    "distinctPrompts": null
+  },
+  "env": {
+    "nodeVersion": "v24.22.1",
+    "v8Version": "13.6.233.17-node.58",
+    "platform": "linux",
+    "arch": "x64",
+    "kernel": "5.15.167.4-microsoft-standard-WSL2",
+    "cpuModel": "Intel(R) Core(TM) i7-10870H CPU @ 2.20GHz",
+    "cpuCount": 16,
+    "cpusAllowed": 1,
+    "memTotalMb": 3834,
+    "commit": "5fbf750abc9da610ece45117209580b0872fd0fe",
+    "dirty": false
+  },
+  "startedAt": "2026-12-14T11:59:46.171Z",
+  "wallS": 35.142025550999996,
+  "scheduled": 7000,
+  "measured": 6000,
+  "outcomes": {
+    "ok": 6000
+  },
+  "achievedRps": 200,
+  "peakInFlight": 33,
+  "ttftUs": {
+    "count": 6000,
+    "minUs": 145322.8089999975,
+    "meanUs": 146164.51338199968,
+    "p50Us": 145716.43699999913,
+    "p90Us": 146981.19699999917,
+    "p95Us": 147031.73699999932,
+    "p99Us": 147610.44099999982,
+    "p999Us": 156798.90499999965,
+    "maxUs": 160426.26399999973
+  },
+  "totalUs": {
+    "count": 6000,
+    "minUs": 145354.0090000024,
+    "meanUs": 146223.90748449977,
+    "p50Us": 145777.03699999984,
+    "p90Us": 147043.42299999917,
+    "p95Us": 147101.05000000112,
+    "p99Us": 147763.1450000008,
+    "p999Us": 156838.30500000023,
+    "maxUs": 160465.66399999938
+  },
+  "schedLagUs": {
+    "count": 6000,
+    "minUs": 1.5099999982339796,
+    "meanUs": 27.70542866660829,
+    "p50Us": 6.720999999743071,
+    "p90Us": 35.20800000114832,
+    "p95Us": 54.821999998239335,
+    "p99Us": 169.22900000008667,
+    "p999Us": 4521.555999999691,
+    "maxUs": 10771.07800000158
+  },
+  "loopDelayMs": {
+    "p50": 0.1479029999999999,
+    "p99": 1.2773750000000001,
+    "max": 12.205503
+  }
+}

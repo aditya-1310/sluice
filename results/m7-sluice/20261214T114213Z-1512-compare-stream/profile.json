@@ -1,0 +1,6 @@
+{
+  "seed": 1,
+  "ttftMs": { "min": 50, "max": 50 },
+  "tokenIntervalMs": { "min": 5, "max": 5 },
+  "outputTokens": { "min": 20, "max": 20 }
+}

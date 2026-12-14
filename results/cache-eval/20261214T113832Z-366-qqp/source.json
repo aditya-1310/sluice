@@ -1,0 +1,21 @@
+{
+  "dataset": "nyu-mll/glue (qqp, validation split)",
+  "pairs": 5000,
+  "seed": 1,
+  "embeddingModel": "BAAI/bge-small-en-v1.5",
+  "fastembedVersion": "0.9.1",
+  "pythonVersion": "3.12.14",
+  "env": {
+    "nodeVersion": "v24.22.1",
+    "v8Version": "13.6.233.17-node.58",
+    "platform": "linux",
+    "arch": "x64",
+    "kernel": "5.15.167.4-microsoft-standard-WSL2",
+    "cpuModel": "Intel(R) Core(TM) i7-10870H CPU @ 2.20GHz",
+    "cpuCount": 16,
+    "cpusAllowed": 16,
+    "memTotalMb": 3834,
+    "commit": "5fbf750abc9da610ece45117209580b0872fd0fe",
+    "dirty": false
+  }
+}

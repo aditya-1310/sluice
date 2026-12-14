@@ -1,0 +1,16 @@
+{
+  "$schema": "https://www.getbifrost.ai/schema",
+  "client": {
+    "enable_logging": false,
+    "drop_excess_requests": false,
+    "enforce_auth_on_inference": false
+  },
+  "config_store": { "enabled": false },
+  "logs_store": { "enabled": false },
+  "providers": {
+    "openai": {
+      "keys": [{ "name": "mock", "value": "mock-key", "models": ["*"], "weight": 1.0 }],
+      "network_config": { "base_url": "http://127.0.0.1:9000" }
+    }
+  }
+}

@@ -138,27 +138,63 @@ Source: [v0/20261214T094526Z-1636-aa-stream/overhead.md](results/v0/20261214T094
 
 ### Compared with Bifrost (Go): sluice, streamed
 
-sluice and Bifrost measured in the same session with the same scenario, fake provider and cores. Bifrost's configuration is published with its run (request logging off, the closest it comes to a pass-through).
+sluice and Bifrost measured in the same session with the same scenario, fake provider and CPU pinning (ADR 0008). sluice runs with virtual-key auth and its access log enabled; Bifrost runs with logging, stores and inference auth disabled, the closest it comes to a pass-through. Both configs are saved in their run folders.
 
-Not run.
+Gateway overhead on "compare-stream": 5 pairs, 200 rps for 30 s per run, 6000 requests per run.
+
+| metric | direct ms | via gateway ms | added ms (median) | added min | added max |
+| --- | --- | --- | --- | --- | --- |
+| ttft p50 | 50.66 | 51.85 | 1.25 | -0.24 | 1.73 |
+| ttft p99 | 53.04 | 54.56 | 1.50 | 1.16 | 5.68 |
+| total p50 | 145.80 | 146.65 | 0.78 | -0.64 | 1.77 |
+| total p99 | 148.45 | 149.65 | 1.34 | 1.01 | 4.52 |
+
+Source: [m7-sluice/20261214T114213Z-1512-compare-stream/overhead.md](results/m7-sluice/20261214T114213Z-1512-compare-stream/overhead.md)
 
 ### Compared with Bifrost (Go): Bifrost, streamed
 
 Bifrost on the same scenario.
 
-Not run.
+Gateway overhead on "compare-stream": 5 pairs, 200 rps for 30 s per run, 6000 requests per run.
+
+| metric | direct ms | via gateway ms | added ms (median) | added min | added max |
+| --- | --- | --- | --- | --- | --- |
+| ttft p50 | 50.77 | 52.13 | 1.23 | 0.40 | 2.26 |
+| ttft p99 | 53.04 | 54.79 | 1.81 | 1.04 | 6.01 |
+| total p50 | 146.79 | 147.84 | 1.23 | 0.15 | 2.14 |
+| total p99 | 148.28 | 149.98 | 1.74 | 1.13 | 6.00 |
+
+Source: [m7-bifrost/20261214T114827Z-1724-compare-stream/overhead.md](results/m7-bifrost/20261214T114827Z-1724-compare-stream/overhead.md)
 
 ### Compared with Bifrost (Go): sluice, whole replies
 
 Without streaming.
 
-Not run.
+Gateway overhead on "compare-nonstream": 5 pairs, 200 rps for 30 s per run, 6000 requests per run.
+
+| metric | direct ms | via gateway ms | added ms (median) | added min | added max |
+| --- | --- | --- | --- | --- | --- |
+| ttft p50 | 145.72 | 146.29 | 0.56 | -0.18 | 0.69 |
+| ttft p99 | 147.45 | 149.40 | 1.98 | 1.49 | 2.21 |
+| total p50 | 145.78 | 146.38 | 0.57 | -0.13 | 0.73 |
+| total p99 | 147.65 | 149.93 | 1.93 | 1.48 | 2.51 |
+
+Source: [m7-sluice/20261214T115446Z-2019-compare-nonstream/overhead.md](results/m7-sluice/20261214T115446Z-2019-compare-nonstream/overhead.md)
 
 ### Compared with Bifrost (Go): Bifrost, whole replies
 
 Without streaming.
 
-Not run.
+Gateway overhead on "compare-nonstream": 5 pairs, 200 rps for 30 s per run, 6000 requests per run.
+
+| metric | direct ms | via gateway ms | added ms (median) | added min | added max |
+| --- | --- | --- | --- | --- | --- |
+| ttft p50 | 145.63 | 146.68 | 0.92 | 0.00 | 1.94 |
+| ttft p99 | 147.34 | 148.80 | 1.50 | 1.24 | 1.68 |
+| total p50 | 145.68 | 146.76 | 0.93 | 0.01 | 1.96 |
+| total p99 | 147.54 | 148.93 | 1.47 | 1.17 | 1.66 |
+
+Source: [m7-bifrost/20261214T120100Z-2228-compare-nonstream/overhead.md](results/m7-bifrost/20261214T120100Z-2228-compare-nonstream/overhead.md)
 
 ### Failing provider: retries and fallback
 
@@ -215,13 +251,39 @@ Source: [m4/20261214T094309Z-1471-cache/cache.md](results/m4/20261214T094309Z-14
 
 Labelled question pairs (Quora Question Pairs, a fixed sample) through a local embedding model. A false hit is a pair served from the cache that was really two different questions. Any semantic-cache saving must be read with the false-hit rate at its threshold.
 
-Not run.
+5000 labelled pairs, 1835 of them real duplicates.
+
+| threshold | hits | hit rate | false hits | false-hit rate | duplicates missed |
+| --- | --- | --- | --- | --- | --- |
+| 0.800 | 2848 | 56.96% | 1121 | 39.36% | 108 |
+| 0.850 | 2206 | 44.12% | 732 | 33.18% | 361 |
+| 0.880 | 1747 | 34.94% | 495 | 28.33% | 583 |
+| 0.900 | 1393 | 27.86% | 343 | 24.62% | 785 |
+| 0.920 | 1052 | 21.04% | 201 | 19.11% | 984 |
+| 0.940 | 754 | 15.08% | 115 | 15.25% | 1196 |
+| 0.950 | 586 | 11.72% | 82 | 13.99% | 1331 |
+| 0.960 | 463 | 9.26% | 58 | 12.53% | 1430 |
+| 0.970 | 335 | 6.70% | 31 | 9.25% | 1531 |
+| 0.980 | 224 | 4.48% | 15 | 6.70% | 1626 |
+| 0.990 | 121 | 2.42% | 8 | 6.61% | 1722 |
+
+Source: [cache-eval/20261214T113832Z-366-qqp/cache-eval.md](results/cache-eval/20261214T113832Z-366-qqp/cache-eval.md)
 
 ### Personal-data detection on a public labelled set
 
-Precision and recall per kind on a fixed sample of English texts from a public PII dataset (see the run folder for the exact source and label mapping).
+Precision and recall per kind on a fixed sample of English texts from ai4privacy/pii-masking-200k (ADR 0008). The dataset holds synthetic card numbers that often fail the Luhn check, non-US social numbers, and unlabelled numeric classes (IMEIs, account numbers, IBANs) left in the text so false triggers count against precision.
 
-Not run.
+5000 labelled samples.
+
+| kind | in samples | reported | correct | precision | recall |
+| --- | --- | --- | --- | --- | --- |
+| email | 486 | 487 | 484 | 99.4% | 99.6% |
+| phone | 270 | 618 | 269 | 43.5% | 99.6% |
+| card | 294 | 56 | 25 | 44.6% | 8.5% |
+| ssn | 246 | 98 | 98 | 100.0% | 39.8% |
+| ip | 416 | 416 | 416 | 100.0% | 100.0% |
+
+Source: [pii-eval/20261214T113832Z-366-ai4privacy/pii-eval.md](results/pii-eval/20261214T113832Z-366-ai4privacy/pii-eval.md)
 
 ### Rate limiter, time per request
 
