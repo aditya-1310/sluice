@@ -13,15 +13,18 @@ answer and the provider never sees the data.
    (IPv4). Rules are predictable, fast and explainable. They miss things a trained model would find (names,
    addresses); their precision and recall are measured on a labelled set, not assumed.
 
-2. **Only the text of the conversation is masked:** message text and the system prompt, for both API styles.
-   Model names, tool definitions and every other field are left alone.
+2. **Every string in the request is masked, except structural fields.** That covers message text, system prompts,
+   names, embeddings input, earlier tool-call arguments and tool results. Left alone: identifiers, roles, model
+   names, types, and binary payloads (base64 data, URLs), which masking would corrupt.
 
 3. **Placeholders are deterministic within a request:** `<EMAIL_1>`, `<PHONE_2>`, numbered in order of first
    appearance, the same value always getting the same placeholder. The same request therefore masks to the same
    bytes every time, which keeps provider-side prompt caching working. Numbers already present in the original text
    (someone writing `<EMAIL_1>` themselves) are skipped, so the gateway never "unmasks" text the user wrote.
 
-4. **A request with nothing to mask is forwarded byte for byte, exactly as before.** Only a request that actually
+4. **A request with nothing to mask is forwarded byte for byte, exactly as before.** "Nothing" is checked twice:
+   in the parsed request and in the raw bytes, because a duplicate key can hide a second copy of a field that the
+   parser drops. A body that is not a JSON object cannot be checked, so with masking on it is refused with a 400. Only a request that actually
    contained personal data is rewritten (parsed, masked, serialised again). This is the one deliberate exception to
    byte-exact forwarding (ADR 0003), and it applies only when there is something to protect.
 
@@ -51,3 +54,20 @@ answer and the provider never sees the data.
 - Names, addresses and other free-form personal data (needs a trained model).
 - Masking inside tool calls and tool results.
 - Unmasking text the model *derived* from a placeholder (for example if it rewrites `<EMAIL_1>` as `EMAIL_1`).
+
+## Changes after review
+
+- **No input may make detection slow.** Every pattern is length-bounded or anchored; the email pattern only starts
+  where an address can start. Before this, 100 KB of a single letter took about 8 seconds and blocked the gateway.
+- **Detection runs on a normalised copy of the text** of the same length: non-breaking spaces, full-width digits and
+  zero-width characters no longer hide data. Values are taken from the original text.
+- **Phone numbers next to each other** (separated only by spaces) are found one by one. Pieces found by splitting must
+  look like phone numbers on their own, so a card number is not cut into phones.
+- IP addresses at the end of a sentence, phone extensions, 19-digit cards and SSNs written with spaces are found.
+- **Streams:** tool-call arguments are unmasked too (JSON-escaped), an unterminated last event is still unmasked, text
+  held back at the end of a choice goes into its finishing event so the order is kept, and any extra event carries
+  the same envelope (id, model, ...) as the real ones.
+- **Whole replies:** JSON replies are parsed and every string unmasked, which also covers escaped placeholders such as
+  `\u003cEMAIL_1\u003e`; other replies are unmasked as plain text, without JSON escaping.
+- Placeholders the user wrote anywhere in the request are reserved.
+- Rewriting a masked request re-serialises its JSON, so numbers beyond 2^53 lose precision. Accepted.

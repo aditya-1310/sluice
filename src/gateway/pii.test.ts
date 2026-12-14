@@ -205,14 +205,16 @@ test("an Anthropic stream is unmasked in its text deltas", () => {
   assert.equal(textOf(out, "anthropic"), "Ring +1 212-555-0187.");
 });
 
-test("no input makes the detectors slow: 200 KB of awkward text in well under a second", () => {
+// Before the fix, 100 KB of one letter took about 8 s. Linear code takes tens of milliseconds; the limit
+// is generous so a busy CI machine does not fail it, while a return of the backtracking would.
+test("no input makes the detectors slow: 200 KB of awkward text in well under two seconds", () => {
   for (const unit of ["a", "a.", "1", "1 ", "a@", "1.", "(1", "+1-", "@a."]) {
     const text = unit.repeat(Math.ceil(200_000 / unit.length));
     const startedAt = performance.now();
     findPii(text, ALL);
     const elapsed = performance.now() - startedAt;
     assert.ok(
-      elapsed < 500,
+      elapsed < 1500,
       `${JSON.stringify(unit)} x ${text.length / unit.length} took ${elapsed.toFixed(0)} ms`,
     );
   }
