@@ -76,3 +76,15 @@ test("a model name that matches a built-in object property is just an unpriced m
   );
   assert.match(table, /2 with no price/);
 });
+
+test("cache hits are counted as savings, apart from what was billed", () => {
+  const table = usageTable(
+    [
+      entry({ inputTokens: 1_000_000 }),
+      entry({ source: "cache", cacheHit: "exact", inputTokens: 1_000_000 }),
+    ],
+    prices,
+  );
+  assert.match(table, /\| team-a \| 1 \| 1000000 \| 0 \| 0 \| 0 \| 0\.100000 \|/);
+  assert.match(table, /1 answered from the gateway's cache.*would have cost \$0\.100000/);
+});

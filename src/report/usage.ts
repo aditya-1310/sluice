@@ -24,6 +24,16 @@ interface KeyTotals {
 }
 
 /** Usage and cost per client key, from the gateway's ledger and a price table. */
+/** Exact cost of one entry in 1e-15 dollars. Cache prices default to the input price. */
+function costOf(e: LedgerEntry, price: ModelPrice): bigint {
+  return (
+    BigInt(e.inputTokens) * nano(price.input) +
+    BigInt(e.cachedInputTokens) * nano(price.cachedInput ?? price.input) +
+    BigInt(e.cacheWriteTokens) * nano(price.cacheWrite ?? price.input) +
+    BigInt(e.outputTokens) * nano(price.output)
+  );
+}
+
 export function usageTable(
   entries: readonly LedgerEntry[],
   prices: Readonly<Record<string, ModelPrice>>,
@@ -32,7 +42,17 @@ export function usageTable(
   let estimated = 0;
   let unpriced = 0;
   let fallbacks = 0;
+  let cacheHits = 0;
+  let savedFemto = 0n;
   for (const e of entries) {
+    // Own properties only: a model named "constructor" must not find Object.prototype.constructor.
+    const price = e.model !== null && Object.hasOwn(prices, e.model) ? prices[e.model] : undefined;
+    if (e.source === "cache") {
+      // A cache hit was not billed: its tokens are what it saved, reported apart from the totals.
+      cacheHits++;
+      if (price !== undefined) savedFemto += costOf(e, price);
+      continue;
+    }
     const totals = byKey.get(e.key) ?? {
       requests: 0,
       input: 0,
@@ -46,17 +66,11 @@ export function usageTable(
     totals.cached += e.cachedInputTokens;
     totals.write += e.cacheWriteTokens;
     totals.output += e.outputTokens;
-    // Own properties only: a model named "constructor" must not find Object.prototype.constructor.
-    const price = e.model !== null && Object.hasOwn(prices, e.model) ? prices[e.model] : undefined;
     const tokens = e.inputTokens + e.cachedInputTokens + e.cacheWriteTokens + e.outputTokens;
     if (price === undefined) {
       if (tokens > 0) unpriced++;
     } else {
-      totals.costFemto +=
-        BigInt(e.inputTokens) * nano(price.input) +
-        BigInt(e.cachedInputTokens) * nano(price.cachedInput ?? price.input) +
-        BigInt(e.cacheWriteTokens) * nano(price.cacheWrite ?? price.input) +
-        BigInt(e.outputTokens) * nano(price.output);
+      totals.costFemto += costOf(e, price);
     }
     if (e.source === "estimate") estimated++;
     if (e.fallback && e.source !== "none") fallbacks++;
@@ -79,5 +93,6 @@ export function usageTable(
     `- ${estimated} with estimated token counts (the reply reported no usage); their tokens and cost are estimates.`,
     `- ${unpriced} with no price for their model; their tokens are counted, their cost is not.`,
     `- ${fallbacks} ended at a different provider than the one tried first, which usually means paying for input the first provider had cached.`,
+    `- ${cacheHits} answered from the gateway's cache, not billed and not in the table; at list prices they would have cost $${dollars(savedFemto)}.`,
   ].join("\n");
 }
