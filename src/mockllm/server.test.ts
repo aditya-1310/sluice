@@ -142,10 +142,11 @@ test("the ledger matches what the replies reported", async () => {
   assert.equal(mock.ledger.totals().requests, 0);
 });
 
-test("the same request id gets the same scripted reply", async () => {
+test("a request id gets the same scripted reply on every run", async () => {
   const mock = await mockWith({ ...fast, seed: 7, outputTokens: { min: 1, max: 200 } });
   const headers = { "x-request-id": "pair-123" };
   const first = await readJson(chat(mock, prompt, headers));
+  mock.reset();
   const second = await readJson(chat(mock, prompt, headers));
   const expected = scriptFor(mock.profile, "pair-123").outputTokens;
   assert.equal(first.usage.completion_tokens, expected);
