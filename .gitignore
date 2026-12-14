@@ -39,3 +39,4 @@ CLAUDE.md
 node_modules/
 *.cpuprofile
 *.heapprofile
+sluice.json

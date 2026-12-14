@@ -46,6 +46,28 @@ It takes about two and a half minutes and writes `results/cross-check/<time>-cro
 raw output and a `cross-check.md` table. The script exits with an error if the tools disagree.
 Why it compares one request at a time and not a loaded run: `docs/adr/0002-cross-check-method.md`.
 
+## Gateway overhead (paired runs)
+
+What the gateway adds, measured as pairs: the same scenario sent straight to the fake provider and through
+the gateway.
+
+```bash
+bench/run-paired.sh bench/scenarios/aa-stream.json
+bench/run-paired.sh bench/scenarios/aa-nonstream.json
+```
+
+Each call starts the fake provider, the gateway and the load generator on three separate cores, runs five
+pairs (alternating which side goes first) and writes `results/v0/<time>-<scenario>/` with every run, the
+provider's ledger for every run, the gateway's config and access log, and an `overhead.md` table.
+Set `LABEL=something` to write under `results/something/` instead of `results/v0/`.
+
+The script generates a throwaway client key for the run; it is passed to the load generator through an
+environment variable and is never written to disk. It stops with an error if the provider's ledger differs
+between the two sides of a pair, because then the two runs did not do the same work.
+
+Read the table against the noise floor: an added latency smaller than the spread between identical runs
+is not a finding.
+
 ## Checking a run before trusting it
 
 Every result file reports on the load generator itself. Throw the run away if:
