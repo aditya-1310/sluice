@@ -1,6 +1,7 @@
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
+import { fnv1a } from "../stats/rng.ts";
 import { Ledger } from "./ledger.ts";
 import { type Profile, scriptFor } from "./profile.ts";
 import { countTokens } from "./tokens.ts";
@@ -91,6 +92,25 @@ function streamChunk(model: string, delta: Record<string, string>, finishReason:
 }
 
 /** Message content is either a string or a list of parts, of which only the text parts carry tokens. */
+/** Length of the fake embeddings. Large enough that unrelated short texts rarely collide. */
+const EMBEDDING_DIMS = 256;
+
+/**
+ * A deterministic stand-in for an embedding model: each word adds +1 or -1 in a position chosen by
+ * hashing it ("feature hashing"). Texts that share words point the same way; case and punctuation
+ * do not matter. It knows nothing about meaning, which is fine for testing the cache's plumbing.
+ */
+function fakeEmbedding(text: string): number[] {
+  const vector = new Array<number>(EMBEDDING_DIMS).fill(0);
+  for (const word of text.toLowerCase().split(/[^a-z0-9]+/)) {
+    if (word === "") continue;
+    const slot = fnv1a(word) % EMBEDDING_DIMS;
+    vector[slot] = (vector[slot] as number) + (fnv1a(`${word}#sign`) & 1 ? 1 : -1);
+  }
+  const norm = Math.sqrt(vector.reduce((sum, x) => sum + x * x, 0)) || 1;
+  return vector.map((x) => x / norm);
+}
+
 function promptTokensOf(messages: unknown[]): number {
   let total = 0;
   for (const message of messages) {
@@ -263,6 +283,37 @@ export async function startMockServer(
         }
         await chat(req, res);
         return;
+      case "/v1/embeddings": {
+        if (req.method !== "POST") {
+          sendJson(res, 405, errorBody("invalid_request_error", "use POST"), { allow: "POST" });
+          return;
+        }
+        const body = await readBody(req);
+        let input: unknown;
+        try {
+          input = JSON.parse(body?.toString("utf8") ?? "").input;
+        } catch {
+          sendJson(res, 400, errorBody("invalid_request_error", "request body is not valid JSON"));
+          return;
+        }
+        const texts = typeof input === "string" ? [input] : input;
+        if (!Array.isArray(texts) || texts.length === 0 || !texts.every((t) => typeof t === "string")) {
+          sendJson(
+            res,
+            400,
+            errorBody("invalid_request_error", "input must be a string or a list of strings"),
+          );
+          return;
+        }
+        const tokens = texts.reduce((sum, t) => sum + countTokens(t), 0);
+        sendJson(res, 200, {
+          object: "list",
+          model: "mock-embedding",
+          data: texts.map((text, index) => ({ object: "embedding", index, embedding: fakeEmbedding(text) })),
+          usage: { prompt_tokens: tokens, total_tokens: tokens },
+        });
+        return;
+      }
       case "/_mock/ledger":
         sendJson(res, 200, {
           totals: ledger.totals(),
