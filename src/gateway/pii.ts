@@ -303,6 +303,10 @@ export function maskRequest(
   if (request === undefined) {
     throw new Error("request body is not a JSON object, so it cannot be checked for personal data");
   }
+  // Without a backslash the body has no JSON escapes, so every string in it appears in the raw text
+  // exactly as parsed, and no detector can match across the quotes that end a string. Nothing found in
+  // the raw text then means nothing in any string either: one scan instead of two.
+  if (!raw.includes("\\") && findPii(raw, kinds).length === 0) return unchanged;
 
   const allText: string[] = [];
   editStrings(

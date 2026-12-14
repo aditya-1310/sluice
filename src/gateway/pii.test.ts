@@ -381,3 +381,33 @@ test("stream: an unterminated last event is still unmasked, and held text keeps 
   for (const e of events)
     assert.equal(e.id, "c1", "every event, including any extra one, keeps the envelope");
 });
+
+test("the one-scan shortcut for clean bodies never misses what scanning each string finds", () => {
+  const all: PiiKind[] = ["email", "phone", "card", "ssn", "ip"];
+  // An email hidden behind a JSON escape is not in the raw text, so the shortcut must not apply.
+  const escaped = Buffer.from('{"messages":[{"role":"user","content":"mail ann\\u0040example.com"}]}');
+  assert.equal(maskRequest(escaped, "openai", all).mapping.size, 1);
+
+  const next = mulberry32(11);
+  const pieces = [
+    "hello",
+    "ann@example.com",
+    "415-555-0132",
+    "4111 1111 1111 1111",
+    "10.0.0.1",
+    "123",
+    "-",
+    "@",
+    " ",
+  ];
+  for (let i = 0; i < 500; i++) {
+    const strings = Array.from({ length: 3 }, () =>
+      Array.from({ length: 4 }, () => pieces[Math.floor(next() * pieces.length)]).join(""),
+    );
+    const body = Buffer.from(
+      JSON.stringify({ model: "m", messages: strings.map((content) => ({ role: "user", content })) }),
+    );
+    const expected = strings.some((s) => findPii(s, all).length > 0);
+    assert.equal(maskRequest(body, "openai", all).mapping.size > 0, expected, strings.join(" | "));
+  }
+});
