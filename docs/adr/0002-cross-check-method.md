@@ -38,8 +38,14 @@ Compare the tools only where they do the same thing: **one request at a time**.
   (about 150 ms with the steady profile) is finished before the next request goes out.
 - autocannon runs with one connection and no rate limit: each request goes out when the previous reply arrives.
 - Both get a short warm-up that is left out of the numbers.
-- They agree if the 50th percentiles are within 2 ms and the 99th within 5 ms. autocannon's whole-millisecond
+- They agree if the 50th percentiles are within 2 ms and the 90th within 5 ms. autocannon's whole-millisecond
   rounding alone accounts for up to 1 ms.
+- The 99th percentile is printed but not judged. One-at-a-time runs are slow to collect, so a run has a few
+  hundred samples and its p99 is the third or fourth slowest request. The first version of this check did
+  judge p99: in a 20-second trial with about a hundred samples per tool the medians matched to about half a
+  millisecond while the p99s, each a single request, were 5 ms apart. The slowest few requests also differ
+  for a real reason: `loadgen` wakes from a timer for every request and counts any late wake-up as latency
+  (on purpose, see ADR 0001), while autocannon sends the moment the previous reply lands.
 
 ## What this does and does not show
 
