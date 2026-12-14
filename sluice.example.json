@@ -1,0 +1,12 @@
+{
+  "listen": { "host": "127.0.0.1", "port": 8080 },
+  "upstreams": {
+    "openai": { "baseUrl": "https://api.openai.com", "apiKeyEnv": "OPENAI_API_KEY" },
+    "anthropic": { "baseUrl": "https://api.anthropic.com", "apiKeyEnv": "ANTHROPIC_API_KEY" }
+  },
+  "keys": [
+    { "id": "my-app", "sha256": "0000000000000000000000000000000000000000000000000000000000000000" }
+  ],
+  "maxBodyBytes": 10485760,
+  "accessLog": true
+}
