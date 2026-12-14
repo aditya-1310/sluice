@@ -44,6 +44,6 @@ export interface Result {
   totalUs: Summary;
   /** How late the generator actually sent each request. High values mean the generator, not the target, was the bottleneck. */
   schedLagUs: Summary;
-  /** Event-loop delay of the generator process, as reported by Node at 1 ms resolution. */
+  /** How far behind the generator's event loop ran, sampled every 1 ms. 0 means it kept up. */
   loopDelayMs: { p50: number; p99: number; max: number };
 }

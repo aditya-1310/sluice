@@ -10,6 +10,8 @@ import { buildSchedule } from "./schedule.ts";
 
 /** Below this gap the dispatcher polls instead of using a timer, because timers are only accurate to about 1 ms. */
 const POLL_BELOW_MS = 2;
+/** How often Node samples the event loop to see whether it is keeping up. */
+const LOOP_TICK_MS = 1;
 
 function requestBody(scenario: Scenario): Buffer {
   return Buffer.from(
@@ -115,7 +117,7 @@ export async function runScenario(scenario: Scenario): Promise<Result> {
       req.end(body);
     });
 
-  const loopDelay = monitorEventLoopDelay({ resolution: 1 });
+  const loopDelay = monitorEventLoopDelay({ resolution: LOOP_TICK_MS });
   loopDelay.enable();
   const startedAt = new Date().toISOString();
   // A short lead so that request 0 is not already late when the loop starts.
@@ -169,7 +171,9 @@ export async function runScenario(scenario: Scenario): Promise<Result> {
       okTotal.push(totalUs[i] as number);
     }
   }
-  const nsToMs = (ns: number) => ns / 1e6;
+  // Node records the time between ticks, so a perfectly idle loop reads as one tick, not zero.
+  // Subtract the tick so that 0 means "no delay".
+  const delayMs = (ns: number) => Math.max(0, ns / 1e6 - LOOP_TICK_MS);
 
   return {
     schemaVersion: 1,
@@ -186,9 +190,9 @@ export async function runScenario(scenario: Scenario): Promise<Result> {
     totalUs: summarize(okTotal),
     schedLagUs: summarize(sentLag),
     loopDelayMs: {
-      p50: nsToMs(loopDelay.percentile(50)),
-      p99: nsToMs(loopDelay.percentile(99)),
-      max: nsToMs(loopDelay.max),
+      p50: delayMs(loopDelay.percentile(50)),
+      p99: delayMs(loopDelay.percentile(99)),
+      max: delayMs(loopDelay.max),
     },
   };
 }

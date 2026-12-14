@@ -9,7 +9,10 @@ export interface EnvInfo {
   arch: string;
   kernel: string;
   cpuModel: string;
+  /** Logical CPUs in the machine. */
   cpuCount: number;
+  /** CPUs this process may run on. Lower than cpuCount when the run was pinned with taskset. */
+  cpusAllowed: number;
   memTotalMb: number;
   /** Full commit hash of the code that ran, or "unknown" outside a git checkout. */
   commit: string;
@@ -40,7 +43,8 @@ export function captureEnv(): EnvInfo {
     arch: process.arch,
     kernel: os.release(),
     cpuModel: os.cpus()[0]?.model.trim() || "unknown",
-    cpuCount: os.availableParallelism(),
+    cpuCount: os.cpus().length,
+    cpusAllowed: os.availableParallelism(),
     memTotalMb: Math.round(os.totalmem() / 2 ** 20),
     commit: inRepo ? head : "unknown",
     dirty: inRepo && git(["status", "--porcelain"]) !== "",

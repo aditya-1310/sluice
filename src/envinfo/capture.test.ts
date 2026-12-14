@@ -7,6 +7,7 @@ test("captures what is needed to reproduce a run", () => {
   assert.equal(env.nodeVersion, process.version);
   assert.equal(env.platform, process.platform);
   assert.ok(env.cpuCount >= 1);
+  assert.ok(env.cpusAllowed >= 1 && env.cpusAllowed <= env.cpuCount);
   assert.ok(env.memTotalMb > 100);
   assert.ok(env.cpuModel.length > 0);
   assert.match(env.commit, /^([0-9a-f]{40}|unknown)$/);

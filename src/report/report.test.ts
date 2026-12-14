@@ -31,6 +31,7 @@ function fakeResult(name: string, totalP50Us: number, totalP99Us: number): Resul
       kernel: "0",
       cpuModel: "test cpu",
       cpuCount: 8,
+      cpusAllowed: 1,
       memTotalMb: 8000,
       commit: "abc1234",
       dirty: false,
