@@ -1,10 +1,13 @@
 import { readFileSync } from "node:fs";
-import { asObject, isInteger, rejectUnknownKeys, requireThat } from "../validate.ts";
+import { asObject, isInteger, isNumber, rejectUnknownKeys, requireThat } from "../validate.ts";
 
 export type UpstreamName = "openai" | "anthropic";
 
-export interface UpstreamConfig {
-  /** Where requests for this surface are sent, without a trailing slash. May include a path prefix. */
+/** One provider. A surface has one or more, tried in order. */
+export interface UpstreamTarget {
+  /** Identifies the provider in the access log and keeps its circuit breaker apart from the others. */
+  name: string;
+  /** Where requests are sent, without a trailing slash. May include a path prefix. */
   baseUrl: string;
   /** Name of the environment variable holding the provider key, or null to send no credential. */
   apiKeyEnv: string | null;
@@ -16,26 +19,73 @@ export interface KeyConfig {
   sha256: string;
 }
 
+/** See docs/adr/0004-resilience.md for what each setting is for. */
+export interface ResilienceConfig {
+  connectTimeoutMs: number;
+  firstByteTimeoutMs: number;
+  idleTimeoutMs: number;
+  /** Tries per request, the first one included. */
+  maxAttempts: number;
+  backoffBaseMs: number;
+  /** A Retry-After longer than this is not waited out. */
+  maxRetryAfterMs: number;
+  retryBudgetRatio: number;
+  retryBudgetMinPerSecond: number;
+  retryBudgetMax: number;
+  /** Failures in a row that open a provider's breaker. 0 turns breakers off. */
+  breakerFailureThreshold: number;
+  breakerOpenMs: number;
+}
+
+export const defaultResilience: ResilienceConfig = {
+  connectTimeoutMs: 5000,
+  firstByteTimeoutMs: 60_000,
+  idleTimeoutMs: 60_000,
+  maxAttempts: 3,
+  backoffBaseMs: 50,
+  maxRetryAfterMs: 2000,
+  retryBudgetRatio: 0.1,
+  retryBudgetMinPerSecond: 10,
+  retryBudgetMax: 100,
+  breakerFailureThreshold: 5,
+  breakerOpenMs: 10_000,
+};
+
 export interface GatewayConfig {
   listen: { host: string; port: number };
-  upstreams: Record<UpstreamName, UpstreamConfig>;
+  upstreams: Record<UpstreamName, UpstreamTarget[]>;
   keys: KeyConfig[];
   /** Larger request bodies are refused with 413. */
   maxBodyBytes: number;
   /** Write one JSON line per request to standard output. */
   accessLog: boolean;
+  /** Client connections the gateway accepts at once. */
+  maxConnections: number;
+  /** Connections the gateway opens to any one provider at once. Further requests wait their turn. */
+  maxSocketsPerUpstream: number;
+  resilience: ResilienceConfig;
 }
 
-const defaultUpstreams: Record<UpstreamName, UpstreamConfig> = {
+const defaultUpstreams: Record<UpstreamName, Omit<UpstreamTarget, "name">> = {
   openai: { baseUrl: "https://api.openai.com", apiKeyEnv: "OPENAI_API_KEY" },
   anthropic: { baseUrl: "https://api.anthropic.com", apiKeyEnv: "ANTHROPIC_API_KEY" },
 };
 
-function checkUpstream(raw: unknown, name: UpstreamName): UpstreamConfig {
-  const input = asObject(raw, `upstreams.${name}`);
-  rejectUnknownKeys(input, ["baseUrl", "apiKeyEnv"], `upstreams.${name}`);
-  const { baseUrl, apiKeyEnv } = { ...defaultUpstreams[name], ...input };
-  requireThat(typeof baseUrl === "string", `upstreams.${name}.baseUrl`, "must be a URL");
+function checkTarget(
+  raw: unknown,
+  surface: UpstreamName,
+  field: string,
+  defaultName?: string,
+): UpstreamTarget {
+  const input = asObject(raw, field);
+  rejectUnknownKeys(input, ["name", "baseUrl", "apiKeyEnv"], field);
+  const { name = defaultName, baseUrl, apiKeyEnv } = { ...defaultUpstreams[surface], ...input };
+  requireThat(
+    typeof name === "string" && /^[A-Za-z0-9_.-]+$/.test(name),
+    `${field}.name`,
+    "must be letters, digits, '.', '_' or '-'",
+  );
+  requireThat(typeof baseUrl === "string", `${field}.baseUrl`, "must be a URL");
   let parsed: URL | undefined;
   try {
     parsed = new URL(baseUrl);
@@ -53,15 +103,56 @@ function checkUpstream(raw: unknown, name: UpstreamName): UpstreamConfig {
       parsed.password === "" &&
       !baseUrl.includes("?") &&
       !baseUrl.includes("#"),
-    `upstreams.${name}.baseUrl`,
+    `${field}.baseUrl`,
     "must be http(s)://host[:port][/path] with no query, fragment or credentials",
   );
   requireThat(
     apiKeyEnv === null || (typeof apiKeyEnv === "string" && apiKeyEnv !== ""),
-    `upstreams.${name}.apiKeyEnv`,
+    `${field}.apiKeyEnv`,
     "must be the name of an environment variable, or null",
   );
-  return { baseUrl: baseUrl.replace(/\/+$/, ""), apiKeyEnv };
+  return { name, baseUrl: baseUrl.replace(/\/+$/, ""), apiKeyEnv };
+}
+
+/** A surface takes one provider (an object, named after the surface) or a list of named providers. */
+function checkSurface(raw: unknown, surface: UpstreamName): UpstreamTarget[] {
+  if (!Array.isArray(raw)) return [checkTarget(raw, surface, `upstreams.${surface}`, surface)];
+  requireThat(raw.length > 0, `upstreams.${surface}`, "must list at least one provider");
+  return raw.map((entry, i) => checkTarget(entry, surface, `upstreams.${surface}[${i}]`));
+}
+
+function checkResilience(raw: unknown): ResilienceConfig {
+  const input = asObject(raw, "resilience");
+  rejectUnknownKeys(input, Object.keys(defaultResilience), "resilience");
+  const r: Record<string, unknown> = { ...defaultResilience, ...input };
+  const atLeast = (field: keyof ResilienceConfig, min: number, integer = true) => {
+    const value = r[field];
+    requireThat(
+      (integer ? isInteger(value) : isNumber(value)) && (value as number) >= min,
+      `resilience.${field}`,
+      `must be ${integer ? "a whole number" : "a number"}, ${min} or more`,
+    );
+    return value as number;
+  };
+  const ratio = r.retryBudgetRatio;
+  requireThat(
+    isNumber(ratio) && ratio >= 0 && ratio <= 1,
+    "resilience.retryBudgetRatio",
+    "must be between 0 and 1",
+  );
+  return {
+    connectTimeoutMs: atLeast("connectTimeoutMs", 1),
+    firstByteTimeoutMs: atLeast("firstByteTimeoutMs", 1),
+    idleTimeoutMs: atLeast("idleTimeoutMs", 1),
+    maxAttempts: atLeast("maxAttempts", 1),
+    backoffBaseMs: atLeast("backoffBaseMs", 0),
+    maxRetryAfterMs: atLeast("maxRetryAfterMs", 0),
+    retryBudgetRatio: ratio,
+    retryBudgetMinPerSecond: atLeast("retryBudgetMinPerSecond", 0, false),
+    retryBudgetMax: atLeast("retryBudgetMax", 0, false),
+    breakerFailureThreshold: atLeast("breakerFailureThreshold", 0),
+    breakerOpenMs: atLeast("breakerOpenMs", 0),
+  };
 }
 
 function checkKeys(raw: unknown): KeyConfig[] {
@@ -91,7 +182,20 @@ function checkKeys(raw: unknown): KeyConfig[] {
 /** Fills in defaults and rejects settings that cannot work. */
 export function validateConfig(raw: unknown): GatewayConfig {
   const input = asObject(raw, "config");
-  rejectUnknownKeys(input, ["listen", "upstreams", "keys", "maxBodyBytes", "accessLog"], "config");
+  rejectUnknownKeys(
+    input,
+    [
+      "listen",
+      "upstreams",
+      "keys",
+      "maxBodyBytes",
+      "accessLog",
+      "maxConnections",
+      "maxSocketsPerUpstream",
+      "resilience",
+    ],
+    "config",
+  );
 
   const listen = asObject(input.listen ?? {}, "listen");
   rejectUnknownKeys(listen, ["host", "port"], "listen");
@@ -103,23 +207,48 @@ export function validateConfig(raw: unknown): GatewayConfig {
   const upstreamsInput = asObject(input.upstreams ?? {}, "upstreams");
   rejectUnknownKeys(upstreamsInput, ["openai", "anthropic"], "upstreams");
 
-  const { maxBodyBytes = 10 * 1024 * 1024, accessLog = true } = input;
+  const {
+    maxBodyBytes = 10 * 1024 * 1024,
+    accessLog = true,
+    maxConnections = 10_000,
+    maxSocketsPerUpstream = 512,
+  } = input;
   requireThat(
     isInteger(maxBodyBytes) && maxBodyBytes >= 1,
     "maxBodyBytes",
     "must be a whole number, 1 or more",
   );
   requireThat(typeof accessLog === "boolean", "accessLog", "must be true or false");
+  requireThat(
+    isInteger(maxConnections) && maxConnections >= 1,
+    "maxConnections",
+    "must be a whole number, 1 or more",
+  );
+  requireThat(
+    isInteger(maxSocketsPerUpstream) && maxSocketsPerUpstream >= 1,
+    "maxSocketsPerUpstream",
+    "must be a whole number, 1 or more",
+  );
+
+  const upstreams = {
+    openai: checkSurface(upstreamsInput.openai ?? {}, "openai"),
+    anthropic: checkSurface(upstreamsInput.anthropic ?? {}, "anthropic"),
+  };
+  const names = new Set<string>();
+  for (const target of [...upstreams.openai, ...upstreams.anthropic]) {
+    requireThat(!names.has(target.name), "upstreams", `has a duplicate provider name "${target.name}"`);
+    names.add(target.name);
+  }
 
   return {
     listen: { host, port },
-    upstreams: {
-      openai: checkUpstream(upstreamsInput.openai ?? {}, "openai"),
-      anthropic: checkUpstream(upstreamsInput.anthropic ?? {}, "anthropic"),
-    },
+    upstreams,
     keys: checkKeys(input.keys ?? []),
     maxBodyBytes,
     accessLog,
+    maxConnections,
+    maxSocketsPerUpstream,
+    resilience: checkResilience(input.resilience ?? {}),
   };
 }
 
