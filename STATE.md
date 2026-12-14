@@ -2,13 +2,13 @@
 
 Any session or model resuming this work reads this file first. Update it at the end of every step, then commit and push.
 
-Last updated: 2026-12-14 06:15 IST
+Last updated: 2026-12-14 10:50 IST
 
 ## Phase
 
-PLANNING COMPLETE. No gateway code exists yet. Nothing has been installed for this project.
+PLANNING COMPLETE. No gateway code exists yet.
 
-Next: the owner switches to Opus 5.5 and approves the open decisions below. Execution then starts at milestone M0 in PLAN.md.
+Next: the owner switches to Opus 5.5. Execution then starts at milestone M0 in PLAN.md.
 
 ## Agreements with the owner
 
@@ -29,7 +29,7 @@ Next: the owner switches to Opus 5.5 and approves the open decisions below. Exec
 - [x] last30days engine run for "Claude Code skills" (raw file: `C:\Users\bhada\Documents\Last30Days\claude-code-skills-raw-v3.md`,
       compact output: `C:\Users\bhada\AppData\Local\Temp\claude\s\873483446051\scratchpad\runC_out.md`)
 - [x] X read in the owner's browser for the skills topic (findings are in `docs/research/agent-skills.md`)
-- [x] Machine probe: 8 cores / 16 threads, 7.8 GB RAM, Windows 11, WSL2 Ubuntu-22.04, Docker 28, Rust 1.97, Go NOT installed
+- [x] Machine probe: 8 cores / 16 threads, 7.8 GB RAM, Windows 11, WSL2 Ubuntu-22.04, Docker 28, Rust 1.97, Go 1.27.4 (Windows only)
 - [x] Private GitHub repo created and first push
 - [x] One-shot resume scheduled in the planning session for 2026-12-14 05:53 IST
 
@@ -45,7 +45,7 @@ Next: the owner switches to Opus 5.5 and approves the open decisions below. Exec
 
 | Decision | Default |
 |---|---|
-| Language | Go (needs `winget install GoLang.Go`, owner's OK required) |
+| Language | **Decided 2026-12-14: Go.** Go 1.27.4 installed on Windows from the official zip (checksum verified) at `C:\Users\bhada\sdk\go1.27.4`, on the user PATH. Go inside WSL2 is not installed yet; M0 needs it for `-race` and benchmarks. |
 | Name | `sluice` |
 | Spend | $0: mock upstream, local embeddings, free tiers |
 | Skills to install | the short list in `docs/research/agent-skills.md`, owner's OK required |

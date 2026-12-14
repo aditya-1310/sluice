@@ -65,7 +65,7 @@ pprof on a localhost-only admin port, header allowlist, no body logging by defau
 
 | Item | Choice | Note |
 |---|---|---|
-| Language | Go (latest stable) | Not installed yet: `winget install GoLang.Go`, owner's OK required. Reads simply, has pprof, benchmarks, fuzzing and `benchstat` built in or official, and builds fast on 8 GB RAM. |
+| Language | Go 1.27.4 | Installed on Windows 2026-12-14; WSL2 install is part of M0. Reads simply, has pprof, benchmarks, fuzzing and `benchstat` built in or official, and builds fast on 8 GB RAM. |
 | Race tests and benchmarks | WSL2 Ubuntu-22.04 | `go test -race` needs cgo; Linux also gives stable timers, `taskset` and `perf`. Windows timers are too coarse for sub-millisecond work. |
 | Dependencies | stdlib first | Each third-party module gets a line in `docs/dependencies.md` saying why. |
 | Charts and data prep | Python via `uv` | Already installed. |
