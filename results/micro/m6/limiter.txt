@@ -1,0 +1,4 @@
+node v24.22.1
+1 key                        median 187.1 ns/request   (min 181.2, max 205.6, 7 runs of 2000000)
+1,000 keys                   median 216.7 ns/request   (min 195.6, max 242.0, 7 runs of 2000000)
+100,000 keys                 median 288.2 ns/request   (min 274.4, max 304.4, 7 runs of 2000000)
