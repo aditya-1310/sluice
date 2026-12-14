@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { retryAfterMs } from "./forward.ts";
 import { deadAddress, gatewayFor, json, upstream, waitFor } from "./test-helpers.ts";
 
 /** Fast settings so the tests do not wait on real-world defaults. */
@@ -155,13 +156,13 @@ test("the breaker stops sending to a failing provider, then probes it again", as
   const b = await healthy();
   const rig = await gatewayFor({
     upstreams: { openai: openai({ name: "a", baseUrl: a.url }, { name: "b", baseUrl: b.url }) },
-    resilience: { ...fast, breakerFailureThreshold: 2, breakerOpenMs: 200 },
+    resilience: { ...fast, breakerFailureThreshold: 2, breakerOpenMs: 1000 },
   });
   for (let i = 0; i < 2; i++) assert.equal((await rig.post()).status, 200);
   assert.equal(a.seen.length, 2);
   for (let i = 0; i < 3; i++) assert.equal((await rig.post()).status, 200);
   assert.equal(a.seen.length, 2, "while open, a is skipped");
-  await new Promise((r) => setTimeout(r, 220));
+  await new Promise((r) => setTimeout(r, 1050));
   assert.equal((await rig.post()).status, 200);
   assert.equal(a.seen.length, 3, "after the wait, one probe goes to a");
 });
@@ -261,8 +262,13 @@ test("a pooled connection the provider already closed is retried on a fresh one,
       retryBudgetMax: 0,
     },
   });
-  assert.equal((await rig.post()).status, 200);
-  assert.equal((await rig.post()).status, 200, "the reused connection failed, the fresh one worked");
+  const first = await rig.post();
+  assert.equal(first.status, 200);
+  await first.text();
+  await new Promise((r) => setTimeout(r, 20));
+  const second = await rig.post();
+  assert.equal(second.status, 200, "the reused connection failed, the fresh one worked");
+  assert.equal(requestsPerSocket.size, 2, "the second request really did try the reused connection first");
 });
 
 test("connections to one provider are capped", async () => {
@@ -310,4 +316,89 @@ test("with the budget empty, a request that has tried every provider stops", asy
   });
   assert.equal((await rig.post()).status, 502, "the last answer is relayed");
   assert.deepEqual([a.seen.length, b.seen.length], [1, 1]);
+});
+
+test("a provider whose replies keep breaking off after the headers opens the breaker", async () => {
+  const breaks = await upstream((res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write("data: x\n\n");
+    setTimeout(() => res.destroy(), 10);
+  });
+  const rig = await gatewayFor({
+    upstreams: { openai: openai({ name: "breaks", baseUrl: breaks.url }) },
+    resilience: { ...fast, breakerFailureThreshold: 3, breakerOpenMs: 60_000 },
+  });
+  for (let i = 0; i < 3; i++) await assert.rejects((await rig.post()).text());
+  const res = await rig.post();
+  assert.equal(res.status, 503, "three broken replies in a row open the breaker");
+  assert.equal(breaks.seen.length, 3);
+});
+
+test("a discarded error reply that never finishes does not keep its connection", async () => {
+  const stuck = await upstream((res) => {
+    res.writeHead(503, { "content-type": "application/json" });
+    res.write("{");
+  });
+  const b = await healthy();
+  const rig = await gatewayFor({
+    upstreams: { openai: openai({ name: "stuck", baseUrl: stuck.url }, { name: "b", baseUrl: b.url }) },
+    resilience: fast,
+    maxSocketsPerUpstream: 1,
+  });
+  for (let i = 0; i < 3; i++) {
+    const startedAt = performance.now();
+    assert.equal((await rig.post()).status, 200);
+    const elapsed = performance.now() - startedAt;
+    assert.ok(
+      elapsed < 250,
+      `request ${i} took ${elapsed} ms: it waited for a connection held by a dead reply`,
+    );
+  }
+  assert.equal(stuck.seen.length, 3);
+});
+
+test("waiting for a free connection is the gateway being busy, not the provider failing", async () => {
+  const silent = await upstream(() => {});
+  const rig = await gatewayFor({
+    upstreams: { openai: openai({ name: "silent", baseUrl: silent.url }) },
+    resilience: {
+      ...fast,
+      connectTimeoutMs: 150,
+      firstByteTimeoutMs: 2000,
+      breakerFailureThreshold: 1,
+      breakerOpenMs: 60_000,
+    },
+    maxSocketsPerUpstream: 1,
+  });
+  const holder = rig.post();
+  await waitFor(() => silent.seen.length === 1);
+  const startedAt = performance.now();
+  const queued = await rig.post();
+  assert.equal(queued.status, 503);
+  assert.equal(((await queued.json()) as { error: { code: string } }).error.code, "gateway_busy");
+  assert.ok(performance.now() - startedAt < 1000);
+  assert.equal(silent.seen.length, 1, "the queued request never reached the provider");
+  void holder.catch(() => {});
+});
+
+test("Retry-After is read as seconds or a date; anything unreadable means wait too long", () => {
+  assert.equal(retryAfterMs(undefined), 0);
+  assert.equal(retryAfterMs("2"), 2000);
+  assert.equal(retryAfterMs("0"), 0);
+  assert.equal(retryAfterMs("-5"), 0);
+  assert.ok(Math.abs(retryAfterMs(new Date(Date.now() + 10_000).toUTCString()) - 10_000) < 1500);
+  assert.equal(retryAfterMs(new Date(Date.now() - 10_000).toUTCString()), 0);
+  for (const odd of ["Infinity", "soon", "", "  "])
+    assert.equal(retryAfterMs(odd), Number.POSITIVE_INFINITY, odd);
+});
+
+test("a 503 with a long Retry-After moves on instead of trying the same provider again", async () => {
+  const resting = await failing(503, { "retry-after": "30" });
+  const rig = await gatewayFor({
+    upstreams: { openai: openai({ name: "resting", baseUrl: resting.url }) },
+    resilience: fast,
+  });
+  const res = await rig.post();
+  assert.equal(res.status, 503);
+  assert.equal(resting.seen.length, 1);
 });

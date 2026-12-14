@@ -275,3 +275,11 @@ test("a repeated request id is scripted as a new attempt, so a retry can succeed
   await fetch(`${mock.url}/_mock/reset`, { method: "POST" });
   assert.equal((await chat(mock, prompt, headers)).status, 503, "a reset starts the count again");
 });
+
+test("requests without an id are not remembered", async () => {
+  const mock = await mockWith(fast);
+  for (let i = 0; i < 5; i++) await chat(mock, prompt);
+  assert.equal(mock.rememberedIds(), 0);
+  await chat(mock, prompt, { "x-request-id": "kept" });
+  assert.equal(mock.rememberedIds(), 1);
+});
