@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareSamples, median } from "./compare.ts";
+import { mulberry32 } from "../stats/rng.ts";
+import { compareSamples, mannWhitneyP, median } from "./compare.ts";
 
 test("median of odd and even counts", () => {
   assert.equal(median([3, 1, 2]), 2);
@@ -38,4 +39,21 @@ test("a change smaller than the minimum that matters is not claimed, even if the
   const before = [100.0, 100.1, 100.0, 100.1, 100.0, 100.1, 100.0];
   const after = [99.6, 99.7, 99.6, 99.7, 99.6, 99.7, 99.6];
   assert.equal(compareSamples(before, after, { seed: 1, minRelative: 0.01 }).verdict, "no clear difference");
+});
+
+test("Mann-Whitney exact p-values for completely separated samples", () => {
+  // 7 vs 7 with no overlap: only 2 of the C(14,7) = 3432 orderings are this extreme, either way round.
+  assert.ok(Math.abs(mannWhitneyP([1, 2, 3, 4, 5, 6, 7], [8, 9, 10, 11, 12, 13, 14]) - 2 / 3432) < 1e-12);
+  assert.ok(Math.abs(mannWhitneyP([1, 2, 3, 4, 5], [6, 7, 8, 9, 10]) - 2 / 252) < 1e-12);
+  assert.equal(mannWhitneyP([1, 3, 5, 7, 9], [2, 4, 6, 8, 10]) > 0.5, true);
+});
+
+test("comparing a benchmark with itself rarely claims a difference", () => {
+  const next = mulberry32(42);
+  const noise = () => Array.from({ length: 7 }, () => 100 + (next() - 0.5) * 10);
+  let claims = 0;
+  for (let i = 0; i < 300; i++) {
+    if (compareSamples(noise(), noise(), { seed: i }).verdict !== "no clear difference") claims++;
+  }
+  assert.ok(claims / 300 <= 0.05, `${claims} of 300 identical comparisons claimed a difference`);
 });
