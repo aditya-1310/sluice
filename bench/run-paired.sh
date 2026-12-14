@@ -43,15 +43,22 @@ cp "$PROFILE" "$OUT/profile.json"
 
 BENCH_KEY=""
 if [ "$GATEWAY_KIND" = bifrost ]; then
-  # Bifrost with its request logging off, the closest it comes to a plain pass-through; the provider
-  # key is a dummy, since the fake provider checks none. Published with the results.
+  # Bifrost with its request logging, stores and inference auth off, the closest it comes to a plain
+  # pass-through; the provider key is a dummy, since the fake provider checks none. Published with the results.
   mkdir -p "$OUT/bifrost"
   cat >"$OUT/bifrost/config.json" <<EOF
 {
-  "client": { "enable_logging": false, "drop_excess_requests": false },
+  "\$schema": "https://www.getbifrost.ai/schema",
+  "client": {
+    "enable_logging": false,
+    "drop_excess_requests": false,
+    "enforce_auth_on_inference": false
+  },
+  "config_store": { "enabled": false },
+  "logs_store": { "enabled": false },
   "providers": {
     "openai": {
-      "keys": [{ "name": "mock", "value": "mock-key", "models": [], "weight": 1.0 }],
+      "keys": [{ "name": "mock", "value": "mock-key", "models": ["*"], "weight": 1.0 }],
       "network_config": { "base_url": "$MOCK_URL" }
     }
   }
@@ -96,7 +103,7 @@ fi
 MOCK=$!
 # The gateway's access log goes to a file, as it would in a real deployment.
 if [ "$GATEWAY_KIND" = bifrost ]; then
-  "${PIN_GATEWAY[@]}" "$BIFROST_BIN" -app-dir "$OUT/bifrost" -host 127.0.0.1 -port 8080 >"$OUT/gateway.log" 2>&1 &
+  "${PIN_GATEWAY[@]}" "$BIFROST_BIN" -app-dir "$OUT/bifrost" -host 127.0.0.1 -port 8080 -log-level warn >"$OUT/gateway.log" 2>&1 &
 else
   "${PIN_GATEWAY[@]}" node src/bin/sluice.ts --config "$OUT/gateway-config.json" >"$OUT/gateway-access.log" 2>"$OUT/gateway.log" &
 fi
