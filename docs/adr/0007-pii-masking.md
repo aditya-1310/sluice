@@ -24,8 +24,8 @@ answer and the provider never sees the data.
 
 4. **A request with nothing to mask is forwarded byte for byte, exactly as before.** "Nothing" is checked twice:
    in the parsed request and in the raw bytes, because a duplicate key can hide a second copy of a field that the
-   parser drops. A body that is not a JSON object cannot be checked, so with masking on it is refused with a 400. Only a request that actually
-   contained personal data is rewritten (parsed, masked, serialised again). This is the one deliberate exception to
+   parser drops. A body that is not a JSON object cannot be checked, so with masking on it is refused with a 400.
+   Only a request that actually contained personal data is rewritten (parsed, masked, serialised again). This is the one deliberate exception to
    byte-exact forwarding (ADR 0003), and it applies only when there is something to protect.
 
 5. **Replies are unmasked before the client sees them.**
@@ -52,7 +52,6 @@ answer and the provider never sees the data.
 ## Not in M5
 
 - Names, addresses and other free-form personal data (needs a trained model).
-- Masking inside tool calls and tool results.
 - Unmasking text the model *derived* from a placeholder (for example if it rewrites `<EMAIL_1>` as `EMAIL_1`).
 
 ## Changes after review
