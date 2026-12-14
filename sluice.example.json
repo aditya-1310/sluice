@@ -27,6 +27,7 @@
     },
     "ttlMs": 3600000
   },
+  "pii": { "mask": ["email", "phone", "card", "ssn"] },
   "maxBodyBytes": 10485760,
   "accessLog": true,
   "maxConnections": 10000,
