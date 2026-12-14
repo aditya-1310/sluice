@@ -24,8 +24,14 @@ export function overheadTable(direct: readonly Result[], viaGateway: readonly Re
   if (all.some((r) => r.env.commit !== first.env.commit)) {
     throw new Error("overhead needs runs of the same commit");
   }
+  if (direct.some((d, i) => d.scenario.url === (viaGateway[i] as Result).scenario.url)) {
+    throw new Error("each pair must be two different targets: the provider directly, then the gateway");
+  }
+  if (all.some((r) => r.measured !== first.measured)) {
+    throw new Error("overhead needs runs that measured the same number of requests");
+  }
   const failed = all.reduce((sum, r) => sum + r.measured - (r.outcomes.ok ?? 0), 0);
-  if (failed > 0 || all.some((r) => r.totalUs.count === 0)) {
+  if (failed > 0 || all.some((r) => r.totalUs.count === 0 || r.ttftUs.count === 0)) {
     // A failed request leaves no latency sample, so a gateway that failed its slow requests would look faster.
     throw new Error(`overhead needs runs with no failed requests (${failed} failed)`);
   }
