@@ -211,7 +211,10 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
     // A request with nothing to mask is forwarded unchanged.
     let masked: ReturnType<typeof maskRequest>;
     try {
-      masked = maskRequest(body, route.upstream, config.pii.mask);
+      masked =
+        route.method === "GET" && body.length === 0
+          ? { body, mapping: new Map() }
+          : maskRequest(body, route.upstream, config.pii.mask);
     } catch {
       sendError(
         res,

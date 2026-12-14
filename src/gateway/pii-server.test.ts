@@ -154,3 +154,19 @@ test("every attempt, including a fallback, sends the masked body", async () => {
   assert.match(await res.text(), /ann@x\.io/);
   for (const seen of [...failing.seen, ...good.seen]) assert.ok(!seen.body.toString().includes("ann@x.io"));
 });
+
+test("GET /v1/models with an empty body still works when personal-data masking is on", async () => {
+  const provider = await upstream((res) =>
+    json(res, { object: "list", data: [{ id: "openai/gpt-oss-20b" }] }),
+  );
+  const rig = await gatewayFor({
+    upstreams: { openai: { baseUrl: provider.url, apiKeyEnv: null } },
+    resilience: fast,
+    pii,
+  });
+  const res = await fetch(`${rig.gateway.url}/v1/models`, {
+    headers: { authorization: `Bearer ${rig.key}` },
+  });
+  assert.equal(res.status, 200);
+  assert.equal(provider.seen.length, 1);
+});
