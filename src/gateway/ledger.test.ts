@@ -63,3 +63,7 @@ test("an existing ledger is appended to", async () => {
     ["first", "second"],
   );
 });
+
+test("a ledger path that cannot be written stops the writer at once", () => {
+  assert.throws(() => new LedgerWriter(join(dir, "no-such-dir", "ledger.jsonl")), /ENOENT/);
+});
