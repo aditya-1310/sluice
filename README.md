@@ -4,8 +4,9 @@
 ![Node >= 24](https://img.shields.io/badge/node-%3E%3D24-339933)
 ![Runtime dependencies: 0](https://img.shields.io/badge/runtime%20dependencies-0-0f172a)
 
-An LLM reverse proxy built on Node.js 24 standard libraries, where every latency, reliability, caching and
-personal-data claim is generated from committed benchmark runs.
+A zero-dependency gateway between your app and LLM APIs: rate limits, PII masking, response caching, and
+automatic failover, with every claim backed by benchmarks. Built on Node.js 24 standard libraries for
+OpenAI-compatible (OpenAI, Groq, Gemini) and Anthropic endpoints.
 
 [Architecture](#architecture) · [Quick start](#quick-start) · [API surface](#api-surface) · [Deploying](#deploying-docker--render) · [Results](#results) · [Optimization journal](#optimization-journal) · [Design records](#design-records)
 
