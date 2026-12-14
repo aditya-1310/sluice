@@ -47,10 +47,18 @@ export function validateScenario(raw: unknown): Scenario {
   const { name, url, rate, durationS, warmupS, arrival, seed, stream, includeUsage } = s;
   const { model, promptWords, timeoutMs, maxInFlight } = s;
   requireThat(typeof name === "string" && name !== "", "name", "must be a non-empty string");
-  requireThat(typeof url === "string" && /^https?:\/\//.test(url), "url", "must start with http:// or https://");
+  requireThat(
+    typeof url === "string" && /^https?:\/\//.test(url),
+    "url",
+    "must start with http:// or https://",
+  );
   requireThat(isNumber(rate) && rate > 0, "rate", "must be greater than 0");
   requireThat(isNumber(durationS) && durationS > 0, "durationS", "must be greater than 0");
-  requireThat(isNumber(warmupS) && warmupS >= 0 && warmupS < durationS, "warmupS", "must be 0 or more and less than durationS");
+  requireThat(
+    isNumber(warmupS) && warmupS >= 0 && warmupS < durationS,
+    "warmupS",
+    "must be 0 or more and less than durationS",
+  );
   requireThat(arrival === "constant" || arrival === "poisson", "arrival", 'must be "constant" or "poisson"');
   requireThat(isInteger(seed) && seed >= 0, "seed", "must be a whole number, 0 or more");
   requireThat(typeof stream === "boolean", "stream", "must be true or false");
@@ -60,7 +68,21 @@ export function validateScenario(raw: unknown): Scenario {
   requireThat(isNumber(timeoutMs) && timeoutMs > 0, "timeoutMs", "must be greater than 0");
   requireThat(isInteger(maxInFlight) && maxInFlight >= 1, "maxInFlight", "must be a whole number, 1 or more");
 
-  return { name, url, rate, durationS, warmupS, arrival, seed, stream, includeUsage, model, promptWords, timeoutMs, maxInFlight };
+  return {
+    name,
+    url,
+    rate,
+    durationS,
+    warmupS,
+    arrival,
+    seed,
+    stream,
+    includeUsage,
+    model,
+    promptWords,
+    timeoutMs,
+    maxInFlight,
+  };
 }
 
 export function loadScenario(path: string): Scenario {

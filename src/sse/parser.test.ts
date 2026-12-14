@@ -41,6 +41,10 @@ test("gives the same result one byte at a time as in one piece", () => {
 test("keeps a multi-byte character intact when a chunk boundary splits it", () => {
   const bytes = Buffer.from("data: café \u{1F600}\n\n");
   for (let cut = 1; cut < bytes.length; cut++) {
-    assert.deepEqual(feedAll([bytes.subarray(0, cut), bytes.subarray(cut)]), ["café \u{1F600}"], `cut at ${cut}`);
+    assert.deepEqual(
+      feedAll([bytes.subarray(0, cut), bytes.subarray(cut)]),
+      ["café \u{1F600}"],
+      `cut at ${cut}`,
+    );
   }
 });

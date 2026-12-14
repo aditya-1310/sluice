@@ -35,5 +35,8 @@ test("poisson arrivals have the requested average rate and stay inside the run",
 test("invalid settings are rejected", () => {
   assert.throws(() => buildSchedule({ rate: 0, durationS: 1, arrival: "constant", seed: 1 }), /rate/);
   assert.throws(() => buildSchedule({ rate: 10, durationS: 0, arrival: "constant", seed: 1 }), /duration/);
-  assert.throws(() => buildSchedule({ rate: 10, durationS: 1, arrival: "bursty" as "constant", seed: 1 }), /arrival/);
+  assert.throws(
+    () => buildSchedule({ rate: 10, durationS: 1, arrival: "bursty" as "constant", seed: 1 }),
+    /arrival/,
+  );
 });

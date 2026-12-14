@@ -11,7 +11,11 @@ export function asObject(raw: unknown, what: string): Record<string, unknown> {
   return raw as Record<string, unknown>;
 }
 
-export function rejectUnknownKeys(raw: Record<string, unknown>, allowed: readonly string[], what: string): void {
+export function rejectUnknownKeys(
+  raw: Record<string, unknown>,
+  allowed: readonly string[],
+  what: string,
+): void {
   for (const key of Object.keys(raw)) {
     if (!allowed.includes(key)) throw new TypeError(`unknown ${what} field "${key}"`);
   }
@@ -21,5 +25,6 @@ export function requireThat(condition: boolean, field: string, rule: string): as
   if (!condition) throw new RangeError(`${field} ${rule}`);
 }
 
-export const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+export const isNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
 export const isInteger = (value: unknown): value is number => Number.isInteger(value);

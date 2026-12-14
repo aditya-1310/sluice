@@ -54,7 +54,10 @@ test("a fault rate of 0.3 injects the fault in roughly 30% of requests", () => {
 test("a hang stops before the last token", () => {
   for (const id of ids(200)) {
     const s = scriptFor({ ...wide, hangRate: 1 }, id);
-    assert.ok(s.hangAfter >= 0 && s.hangAfter < s.outputTokens, `hangAfter ${s.hangAfter} of ${s.outputTokens}`);
+    assert.ok(
+      s.hangAfter >= 0 && s.hangAfter < s.outputTokens,
+      `hangAfter ${s.hangAfter} of ${s.outputTokens}`,
+    );
   }
 });
 

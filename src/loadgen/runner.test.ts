@@ -16,7 +16,11 @@ async function mockWith(profile: Record<string, unknown>): Promise<MockServer> {
   return server;
 }
 
-const quick = { ttftMs: { min: 20, max: 20 }, tokenIntervalMs: { min: 0, max: 0 }, outputTokens: { min: 5, max: 5 } };
+const quick = {
+  ttftMs: { min: 20, max: 20 },
+  tokenIntervalMs: { min: 0, max: 0 },
+  outputTokens: { min: 5, max: 5 },
+};
 
 function scenario(mock: MockServer, overrides: Record<string, unknown> = {}) {
   return validateScenario({
@@ -61,8 +65,14 @@ test("streaming runs measure time to first token separately from total time", as
   });
   const result = await runScenario(scenario(mock, { rate: 20, stream: true }));
   assert.deepEqual(result.outcomes, { ok: 20 });
-  assert.ok(result.ttftUs.p50Us >= 48_000 && result.ttftUs.p50Us < 150_000, `p50 ttft ${result.ttftUs.p50Us} us`);
-  assert.ok(result.totalUs.p50Us >= result.ttftUs.p50Us + 30_000, "4 more tokens at 10 ms each follow the first");
+  assert.ok(
+    result.ttftUs.p50Us >= 48_000 && result.ttftUs.p50Us < 150_000,
+    `p50 ttft ${result.ttftUs.p50Us} us`,
+  );
+  assert.ok(
+    result.totalUs.p50Us >= result.ttftUs.p50Us + 30_000,
+    "4 more tokens at 10 ms each follow the first",
+  );
 });
 
 test("sending is open loop: slow replies do not delay later requests", async () => {
@@ -103,7 +113,9 @@ test("a server that is not there counts as a connect error", async () => {
   const mock = await mockWith(quick);
   const deadUrl = `${mock.url}/v1/chat/completions`;
   await mock.close();
-  const result = await runScenario(validateScenario({ name: "dead", url: deadUrl, rate: 20, durationS: 0.5 }));
+  const result = await runScenario(
+    validateScenario({ name: "dead", url: deadUrl, rate: 20, durationS: 0.5 }),
+  );
   assert.deepEqual(result.outcomes, { connect_error: 10 });
 });
 

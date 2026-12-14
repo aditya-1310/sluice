@@ -27,7 +27,12 @@ const usageOf = (prompt: number, completion: number): Usage => ({
   total_tokens: prompt + completion,
 });
 
-function sendJson(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+function sendJson(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+): void {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
     "content-type": "application/json",
@@ -96,10 +101,17 @@ export async function startMockServer(
   async function chat(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const body = await readBody(req);
     if (body === undefined) {
-      sendJson(res, 413, errorBody("invalid_request_error", "request body too large"), { connection: "close" });
+      sendJson(res, 413, errorBody("invalid_request_error", "request body too large"), {
+        connection: "close",
+      });
       return;
     }
-    let request: { model?: unknown; stream?: unknown; stream_options?: { include_usage?: unknown }; messages?: unknown };
+    let request: {
+      model?: unknown;
+      stream?: unknown;
+      stream_options?: { include_usage?: unknown };
+      messages?: unknown;
+    };
     try {
       request = JSON.parse(body.toString("utf8"));
     } catch {
@@ -124,7 +136,9 @@ export async function startMockServer(
     }
     if (script.fault === "rate_limit") {
       ledger.record({ requestId, status: 429, promptTokens: 0, completionTokens: 0, truncated: false });
-      sendJson(res, 429, errorBody("rate_limit_exceeded", "mock: injected rate limit"), { "retry-after": "1" });
+      sendJson(res, 429, errorBody("rate_limit_exceeded", "mock: injected rate limit"), {
+        "retry-after": "1",
+      });
       return;
     }
 
@@ -149,7 +163,9 @@ export async function startMockServer(
         for (let i = 0; i < tokensToSend; i++) {
           // Each token is timed from the first one, so small timer errors do not add up.
           if (i > 0) await sleepUntil(firstTokenAt + i * script.tokenIntervalMs, clientGone.signal);
-          res.write(streamChunk(model, i === 0 ? { role: "assistant", content: "tok " } : { content: "tok " }, null));
+          res.write(
+            streamChunk(model, i === 0 ? { role: "assistant", content: "tok " } : { content: "tok " }, null),
+          );
           tokensSent++;
         }
         if (!hang) {
@@ -167,7 +183,10 @@ export async function startMockServer(
           res.end("data: [DONE]\n\n");
         }
       } else if (!hang) {
-        await sleepUntil(firstTokenAt + (script.outputTokens - 1) * script.tokenIntervalMs, clientGone.signal);
+        await sleepUntil(
+          firstTokenAt + (script.outputTokens - 1) * script.tokenIntervalMs,
+          clientGone.signal,
+        );
         tokensSent = script.outputTokens;
         sendJson(res, 200, {
           id: "chatcmpl-mock",
@@ -187,7 +206,13 @@ export async function startMockServer(
       if (hang) {
         // Stall, then cut the connection without a clean end, like a provider that died mid-reply.
         await sleepUntil(performance.now() + profile.hangMs, clientGone.signal);
-        ledger.record({ requestId, status: 200, promptTokens, completionTokens: tokensSent, truncated: true });
+        ledger.record({
+          requestId,
+          status: 200,
+          promptTokens,
+          completionTokens: tokensSent,
+          truncated: true,
+        });
         res.destroy();
         return;
       }

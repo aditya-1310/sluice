@@ -16,8 +16,15 @@ async function mockWith(profile: Record<string, unknown>): Promise<MockServer> {
   return server;
 }
 
-const fast = { ttftMs: { min: 5, max: 5 }, tokenIntervalMs: { min: 0, max: 0 }, outputTokens: { min: 6, max: 6 } };
-const prompt = { model: "mock-model", messages: [{ role: "user", content: "say six words about tests please" }] };
+const fast = {
+  ttftMs: { min: 5, max: 5 },
+  tokenIntervalMs: { min: 0, max: 0 },
+  outputTokens: { min: 6, max: 6 },
+};
+const prompt = {
+  model: "mock-model",
+  messages: [{ role: "user", content: "say six words about tests please" }],
+};
 
 function chat(mock: MockServer, body: unknown, headers: Record<string, string> = {}, signal?: AbortSignal) {
   return fetch(`${mock.url}/v1/chat/completions`, {
@@ -167,7 +174,12 @@ test("an injected error is a 503 that bills nothing", async () => {
   const res = await chat(mock, prompt);
   assert.equal(res.status, 503);
   assert.equal((await readJson(res)).error.type, "server_error");
-  assert.deepEqual(mock.ledger.totals(), { requests: 1, byStatus: { "503": 1 }, promptTokens: 0, completionTokens: 0 });
+  assert.deepEqual(mock.ledger.totals(), {
+    requests: 1,
+    byStatus: { "503": 1 },
+    promptTokens: 0,
+    completionTokens: 0,
+  });
 });
 
 test("an injected rate limit is a 429 with Retry-After", async () => {
@@ -195,7 +207,11 @@ test("a hang stops the stream partway, breaks the connection, and bills what was
 });
 
 test("a client that disconnects mid-stream is recorded as 499 with the tokens sent so far", async () => {
-  const mock = await mockWith({ ...fast, tokenIntervalMs: { min: 30, max: 30 }, outputTokens: { min: 20, max: 20 } });
+  const mock = await mockWith({
+    ...fast,
+    tokenIntervalMs: { min: 30, max: 30 },
+    outputTokens: { min: 20, max: 20 },
+  });
   const controller = new AbortController();
   const res = await chat(mock, { ...prompt, stream: true }, {}, controller.signal);
   const reader = (res.body as ReadableStream<Uint8Array>).getReader();
