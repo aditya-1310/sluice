@@ -109,3 +109,48 @@ test("without pii configured nothing is masked", async () => {
   ).text();
   assert.match(provider.seen[0]?.body.toString() ?? "", /ann@x\.io/);
 });
+
+test("embeddings input is masked too", async () => {
+  const provider = await upstream((res) => json(res, { data: [{ index: 0, embedding: [1, 0] }] }));
+  const rig = await gatewayFor({
+    upstreams: { openai: { baseUrl: provider.url, apiKeyEnv: null } },
+    resilience: fast,
+    pii,
+  });
+  await (
+    await rig.post("/v1/embeddings", { body: JSON.stringify({ model: "e", input: "ann@x.io" }) })
+  ).text();
+  assert.ok(!(provider.seen[0]?.body.toString() ?? "").includes("ann@x.io"));
+});
+
+test("with masking on, a body that is not a JSON object is refused instead of forwarded", async () => {
+  const provider = await echoProvider();
+  const rig = await gatewayFor({
+    upstreams: { openai: { baseUrl: provider.url, apiKeyEnv: null } },
+    resilience: fast,
+    pii,
+  });
+  const res = await rig.post("/v1/chat/completions", { body: "ann@x.io, not json" });
+  assert.equal(res.status, 400);
+  assert.equal(provider.seen.length, 0);
+});
+
+test("every attempt, including a fallback, sends the masked body", async () => {
+  const failing = await upstream((res) => json(res, { error: {} }, 503));
+  const good = await echoProvider();
+  const rig = await gatewayFor({
+    upstreams: {
+      openai: [
+        { name: "a", baseUrl: failing.url, apiKeyEnv: null },
+        { name: "b", baseUrl: good.url, apiKeyEnv: null },
+      ],
+    },
+    resilience: fast,
+    pii,
+  });
+  const res = await rig.post("/v1/chat/completions", {
+    body: JSON.stringify({ model: "m", messages: [{ role: "user", content: "ann@x.io" }] }),
+  });
+  assert.match(await res.text(), /ann@x\.io/);
+  for (const seen of [...failing.seen, ...good.seen]) assert.ok(!seen.body.toString().includes("ann@x.io"));
+});
