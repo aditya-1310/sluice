@@ -3,6 +3,7 @@ import { loadConfig } from "../gateway/config.ts";
 import type { LedgerEntry } from "../gateway/ledger.ts";
 import type { Result } from "../loadgen/result.ts";
 import { chaosTable } from "../report/chaos.ts";
+import { compareSamples } from "../report/compare.ts";
 import { type AutocannonResult, crossCheck } from "../report/crosscheck.ts";
 import { overheadTable } from "../report/overhead.ts";
 import { noiseTable, summaryTable } from "../report/report.ts";
@@ -14,6 +15,7 @@ const usage = `usage:
   node src/bin/report.ts crosscheck <loadgen-result.json> <autocannon.json>
   node src/bin/report.ts overhead <direct-1.json> <gateway-1.json> [<direct-2.json> <gateway-2.json> ...]
   node src/bin/report.ts usage <ledger.jsonl> <gateway-config.json>
+  node src/bin/report.ts compare <before-samples.json> <after-samples.json>
   node src/bin/report.ts chaos <title> <label> <result.json> <provider-requests> [<label> <result.json> <provider-requests> ...]`;
 
 const [command, ...files] = process.argv.slice(2);
@@ -32,6 +34,30 @@ if (command === "crosscheck" && files.length === 2) {
     console.error(`cross-check not possible: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(2);
   }
+}
+if (command === "compare" && files.length === 2) {
+  type Samples = { node: string; unit: string; cases: Record<string, number[]> };
+  const before = readJson(files[0] as string) as Samples;
+  const after = readJson(files[1] as string) as Samples;
+  if (before.node !== after.node)
+    console.error(`warning: different Node versions (${before.node}, ${after.node})`);
+  const rows = Object.keys(before.cases)
+    .filter((name) => after.cases[name] !== undefined)
+    .map((name) => {
+      const c = compareSamples(before.cases[name] as number[], after.cases[name] as number[]);
+      const pct = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
+      return `| ${name} | ${c.beforeMedian.toFixed(1)} | ${c.afterMedian.toFixed(1)} | ${pct(c.relativeChange)} | ${c.low.toFixed(1)} to ${c.high.toFixed(1)} | ${c.verdict} |`;
+    });
+  console.log(
+    [
+      `Medians in ${before.unit}; 95% bootstrap interval for the change; a change under 2% is not claimed.`,
+      "",
+      "| case | before | after | change | interval | verdict |",
+      "| --- | --- | --- | --- | --- | --- |",
+      ...rows,
+    ].join("\n"),
+  );
+  process.exit(0);
 }
 if (command === "usage" && files.length === 2) {
   // A crash can leave the last line half written; such a line is skipped and counted, not fatal.
