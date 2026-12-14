@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { asObject, isInteger, isNumber, rejectUnknownKeys, requireThat } from "../validate.ts";
+import { PII_KINDS, type PiiKind } from "./pii.ts";
 
 export type UpstreamName = "openai" | "anthropic";
 
@@ -98,6 +99,8 @@ export interface GatewayConfig {
   /** Prices by model name, used when reporting costs from the ledger. */
   prices: Record<string, ModelPrice>;
   cache: CacheConfig;
+  /** Kinds of personal data to mask before a request leaves the gateway (docs/adr/0007-pii-masking.md). */
+  pii: { mask: PiiKind[] };
 }
 
 const defaultUpstreams: Record<UpstreamName, Omit<UpstreamTarget, "name">> = {
@@ -263,6 +266,7 @@ export function validateConfig(raw: unknown): GatewayConfig {
       "ledgerPath",
       "prices",
       "cache",
+      "pii",
     ],
     "config",
   );
@@ -322,6 +326,7 @@ export function validateConfig(raw: unknown): GatewayConfig {
     ledgerPath: checkLedgerPath(input.ledgerPath ?? null),
     prices: checkPrices(input.prices ?? {}),
     cache: checkCache(input.cache ?? {}),
+    pii: checkPii(input.pii ?? {}),
   };
 }
 
@@ -404,6 +409,18 @@ function checkCache(raw: unknown): CacheConfig {
     maxEntryBytes: maxEntryBytes as number,
     maxVectors: maxVectors as number,
   };
+}
+
+function checkPii(raw: unknown): { mask: PiiKind[] } {
+  const input = asObject(raw, "pii");
+  rejectUnknownKeys(input, ["mask"], "pii");
+  const { mask = [] } = input;
+  requireThat(
+    Array.isArray(mask) && mask.every((kind) => (PII_KINDS as readonly unknown[]).includes(kind)),
+    "pii.mask",
+    `must be a list of: ${PII_KINDS.join(", ")}`,
+  );
+  return { mask: [...new Set(mask as PiiKind[])] };
 }
 
 function checkLedgerPath(raw: unknown): string | null {

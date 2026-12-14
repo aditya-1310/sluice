@@ -26,6 +26,7 @@ test("an empty config gets working defaults", () => {
       maxEntryBytes: 1024 * 1024,
       maxVectors: 20_000,
     },
+    pii: { mask: [] },
     maxConnections: 10_000,
     maxSocketsPerUpstream: 512,
     resilience: {
