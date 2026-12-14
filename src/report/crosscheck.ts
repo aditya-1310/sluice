@@ -19,6 +19,9 @@ export interface Tolerance {
 /** autocannon rounds to whole milliseconds, so anything under about 1 ms cannot be told apart. */
 export const defaultTolerance: Tolerance = { p50Ms: 2, p90Ms: 5 };
 
+/** Below this many requests per tool a percentile is too few requests to mean anything. */
+const MIN_SAMPLES = 30;
+
 /**
  * Compares this project's load generator with autocannon, an established tool,
  * on the same target. If two independently written tools report the same
@@ -39,6 +42,11 @@ export function crossCheck(
   if (ourFailures > 0 || theirFailures > 0) {
     throw new Error(
       `cross-check needs runs with no failed requests (loadgen ${ourFailures}, autocannon ${theirFailures})`,
+    );
+  }
+  if (ours.measured < MIN_SAMPLES || theirs.requests.total < MIN_SAMPLES) {
+    throw new Error(
+      `cross-check needs at least ${MIN_SAMPLES} requests from each tool (loadgen ${ours.measured}, autocannon ${theirs.requests.total})`,
     );
   }
   // When a rate is set, autocannon "corrects" for coordinated omission by adding

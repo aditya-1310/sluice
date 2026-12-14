@@ -48,7 +48,8 @@ const errorBody = (type: string, message: string) => ({ error: { type, message }
  * Reads the request body, or returns undefined when it is larger than the limit.
  * Past the limit it keeps reading but stops storing: the client only sees the
  * 413 if its upload is allowed to finish. Cutting the upload short would
- * reset the connection instead.
+ * reset the connection instead. There is deliberately no second limit on the
+ * draining: this is a test tool that only ever listens on localhost.
  */
 async function readBody(req: IncomingMessage): Promise<Buffer | undefined> {
   const chunks: Buffer[] = [];

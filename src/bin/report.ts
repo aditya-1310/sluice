@@ -12,13 +12,18 @@ const [command, ...files] = process.argv.slice(2);
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
 if (command === "crosscheck" && files.length === 2) {
-  const check = crossCheck(
-    readJson(files[0] as string) as Result,
-    readJson(files[1] as string) as AutocannonResult,
-  );
-  console.log(check.table);
-  // A non-zero exit lets a script stop when the tools disagree.
-  process.exit(check.pass ? 0 : 1);
+  // Exit codes: 0 the tools agree, 1 they disagree, 2 the runs could not be compared at all.
+  try {
+    const check = crossCheck(
+      readJson(files[0] as string) as Result,
+      readJson(files[1] as string) as AutocannonResult,
+    );
+    console.log(check.table);
+    process.exit(check.pass ? 0 : 1);
+  } catch (error) {
+    console.error(`cross-check not possible: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(2);
+  }
 }
 if ((command !== "summary" && command !== "noise") || files.length === 0) {
   console.error(usage);

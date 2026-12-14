@@ -11,6 +11,9 @@
 # bursts (all connections fire together), while our generator spaces them
 # evenly. Bursts queue up at the target, so the two would be measuring
 # different situations. See docs/adr/0002-cross-check-method.md.
+#
+# Use a profile with fixed timing and no faults (the default). autocannon sends no
+# request id, so with a varied profile the two tools would be given different replies.
 set -euo pipefail
 
 SCENARIO=$(realpath "${1:-$(dirname "$0")/scenarios/cross-check.json}")
@@ -25,7 +28,7 @@ if curl -fs "$MOCK_URL/healthz" >/dev/null; then
   exit 1
 fi
 
-field() { node -p "JSON.parse(require('fs').readFileSync('$SCENARIO','utf8')).$1 ?? $2"; }
+field() { node -p "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).$1 ?? $2" "$SCENARIO"; }
 WARMUP=$(field warmupS 0)
 MEASURED=$(node -p "$(field durationS 0) - $WARMUP")
 
