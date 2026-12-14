@@ -16,6 +16,7 @@ const GATEWAY_ERRORS = {
     anthropicType: "invalid_request_error",
   },
   request_too_large: { status: 413, openaiType: "invalid_request_error", anthropicType: "request_too_large" },
+  rate_limit_exceeded: { status: 429, openaiType: "rate_limit_error", anthropicType: "rate_limit_error" },
   upstream_unreachable: { status: 502, openaiType: "upstream_error", anthropicType: "api_error" },
   upstream_unavailable: { status: 503, openaiType: "upstream_error", anthropicType: "overloaded_error" },
   gateway_busy: { status: 503, openaiType: "upstream_error", anthropicType: "overloaded_error" },
