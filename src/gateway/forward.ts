@@ -68,16 +68,25 @@ interface Provider {
 type Attempt =
   | { kind: "response"; upstreamReq: ClientRequest; upstreamRes: IncomingMessage }
   | { kind: "failed"; reason: "unreachable" | "timeout"; deadPooledConnection: boolean }
+  /** No pooled connection to this provider became free in time. The provider never saw the request. */
+  | { kind: "busy" }
   | { kind: "client_left" };
 
-/** Seconds or an HTTP date, as milliseconds from now. Missing or unreadable means no wait. */
-function retryAfterMs(header: string | undefined): number {
+/**
+ * Retry-After as milliseconds from now. It may be whole seconds or an HTTP date.
+ * Missing means no wait; a value that cannot be read is treated as "too long to wait",
+ * so the provider is left alone for the rest of the request rather than hammered.
+ */
+export function retryAfterMs(header: string | undefined): number {
   if (header === undefined) return 0;
-  const seconds = Number(header);
-  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
-  const date = Date.parse(header);
-  return Number.isNaN(date) ? 0 : Math.max(0, date - Date.now());
+  const text = header.trim();
+  if (/^-?\d+(\.\d+)?$/.test(text)) return Math.max(0, Number(text) * 1000);
+  const date = Date.parse(text);
+  return Number.isNaN(date) ? Number.POSITIVE_INFINITY : Math.max(0, date - Date.now());
 }
+
+/** How many times in a row a dead pooled connection is replaced for free before it counts as a failure. */
+const FREE_POOL_RETRIES = 3;
 
 /**
  * Sends requests to providers and relays their replies. Owns everything that
@@ -172,7 +181,13 @@ export class Forwarder {
         // and at least as long as the provider asked.
         const backoff = Math.random() * this.#settings.backoffBaseMs * 2 ** (previousTries - 1);
         const wait = Math.max(backoff, (notBefore.get(provider) ?? 0) - performance.now());
-        if (wait > 0) await sleep(wait);
+        if (wait > 0) {
+          const clientGone = new AbortController();
+          const onClose = () => clientGone.abort();
+          res.once("close", onClose);
+          await sleep(wait, undefined, { signal: clientGone.signal }).catch(() => {});
+          res.off("close", onClose);
+        }
         if (res.destroyed) {
           provider.breaker.release();
           return;
@@ -183,14 +198,37 @@ export class Forwarder {
       state.target = provider.target.name;
 
       let outcome = await this.#attempt(provider, req, res, surface, url, body);
-      if (outcome.kind === "failed" && outcome.deadPooledConnection) {
-        // A reused connection failed before any answer: almost always the provider closed it
-        // while idle, just as it was picked. Try once more on a fresh one, free of charge.
+      // A reused connection that failed before any answer was almost always closed by the
+      // provider while idle, just as it was picked. Replace it, free of charge. After a provider
+      // restart several pooled connections can be dead at once, hence a few tries.
+      for (
+        let i = 0;
+        i < FREE_POOL_RETRIES && outcome.kind === "failed" && outcome.deadPooledConnection;
+        i++
+      ) {
         outcome = await this.#attempt(provider, req, res, surface, url, body);
       }
 
       if (outcome.kind === "client_left") {
         provider.breaker.release();
+        return;
+      }
+      if (outcome.kind === "busy") {
+        // The gateway's own connection limit, not the provider's fault: no breaker failure, and
+        // this provider is not tried again for this request. Another provider may have room.
+        provider.breaker.release();
+        excluded.add(provider);
+        const next = nextProvider();
+        if (next !== undefined) {
+          provider = next;
+          continue;
+        }
+        sendError(
+          res,
+          surface,
+          "gateway_busy",
+          "too many requests are waiting for this provider; try again shortly",
+        );
         return;
       }
       if (outcome.kind === "failed") {
@@ -210,24 +248,25 @@ export class Forwarder {
 
       const status = outcome.upstreamRes.statusCode ?? 502;
       if (RETRYABLE_STATUSES.has(status)) {
-        if (status === 429) {
-          // Busy, not broken: it says nothing about the provider's health.
-          provider.breaker.release();
-          const waitMs = retryAfterMs(outcome.upstreamRes.headers["retry-after"]);
-          if (waitMs > this.#settings.maxRetryAfterMs) excluded.add(provider);
-          else notBefore.set(provider, performance.now() + waitMs);
-        } else {
-          provider.breaker.onFailure();
+        // Busy, not broken: a 429 says nothing about the provider's health.
+        if (status === 429) provider.breaker.release();
+        else provider.breaker.onFailure();
+        if (status === 429 || status === 503) {
+          const header = outcome.upstreamRes.headers["retry-after"];
+          if (header !== undefined) {
+            const waitMs = retryAfterMs(header);
+            if (waitMs > this.#settings.maxRetryAfterMs) excluded.add(provider);
+            else notBefore.set(provider, performance.now() + waitMs);
+          }
         }
         const next = nextProvider();
         if (next !== undefined) {
-          // Read and drop this answer so its connection can be reused.
-          outcome.upstreamRes.resume();
+          // Drop this answer and its connection. Reading the rest to keep the connection would mean
+          // waiting on a provider that is misbehaving, with no limit on how long.
+          outcome.upstreamReq.destroy();
           provider = next;
           continue;
         }
-      } else {
-        provider.breaker.onSuccess();
       }
       this.#relay(provider, outcome.upstreamReq, outcome.upstreamRes, res, state);
       return;
@@ -283,31 +322,39 @@ export class Forwarder {
         agent: provider.agent,
       });
       let connectTimer: NodeJS.Timeout | undefined;
+      let firstByteTimer: NodeJS.Timeout | undefined;
       let settled = false;
       const settle = (attempt: Attempt) => {
         if (settled) return;
         settled = true;
+        clearTimeout(queueTimer);
         clearTimeout(firstByteTimer);
         clearTimeout(connectTimer);
         res.off("close", onClientGone);
         resolve(attempt);
       };
-      const giveUp = (reason: "unreachable" | "timeout") => {
-        settle({ kind: "failed", reason, deadPooledConnection: false });
+      const giveUp = (attempt: Attempt) => {
+        settle(attempt);
         upstreamReq.destroy();
       };
       // Nothing has been written to the client yet, so a closed response means the client left.
-      const onClientGone = () => {
-        settle({ kind: "client_left" });
-        upstreamReq.destroy();
-      };
+      const onClientGone = () => giveUp({ kind: "client_left" });
       res.once("close", onClientGone);
 
-      // Counts from now, so time spent waiting for a free pooled connection counts too.
-      const firstByteTimer = setTimeout(() => giveUp("timeout"), this.#settings.firstByteTimeoutMs);
+      // Waiting for a free pooled connection is bounded like connecting is. If it runs out the
+      // provider never saw the request, so this is not held against it.
+      const queueTimer = setTimeout(() => giveUp({ kind: "busy" }), this.#settings.connectTimeoutMs);
       upstreamReq.on("socket", (socket) => {
+        clearTimeout(queueTimer);
+        firstByteTimer = setTimeout(
+          () => giveUp({ kind: "failed", reason: "timeout", deadPooledConnection: false }),
+          this.#settings.firstByteTimeoutMs,
+        );
         if (!socket.connecting) return;
-        connectTimer = setTimeout(() => giveUp("unreachable"), this.#settings.connectTimeoutMs);
+        connectTimer = setTimeout(
+          () => giveUp({ kind: "failed", reason: "unreachable", deadPooledConnection: false }),
+          this.#settings.connectTimeoutMs,
+        );
         socket.once("connect", () => clearTimeout(connectTimer));
       });
       upstreamReq.on("response", (upstreamRes) => settle({ kind: "response", upstreamReq, upstreamRes }));
@@ -346,7 +393,9 @@ export class Forwarder {
       clearTimeout(idleTimer);
       if (res.writableFinished || state.error !== undefined) return;
       // The client went away mid-reply. Stop the provider too: an abandoned stream still costs tokens.
+      // That says nothing about the provider, so its breaker hears neither success nor failure.
       clientLeft = true;
+      provider.breaker.release();
       upstreamReq.destroy();
     });
 
@@ -367,6 +416,13 @@ export class Forwarder {
     upstreamRes.on("data", () => idleTimer.refresh());
     upstreamRes.pipe(res);
     upstreamRes.on("error", () => breakReply("upstream_broke"));
+    // A reply counts as a success for the breaker only once it has arrived in full. Counting it at
+    // the headers would reset the failure count every time, so a provider whose replies always
+    // break off halfway would never be cut off.
+    // An error answer relayed because retries ran out was already counted when it arrived.
+    if (!RETRYABLE_STATUSES.has(upstreamRes.statusCode ?? 502)) {
+      upstreamRes.on("end", () => provider.breaker.onSuccess());
+    }
     upstreamRes.on("close", () => {
       clearTimeout(idleTimer);
       if (!upstreamRes.complete) breakReply("upstream_broke");
