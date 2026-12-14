@@ -9,6 +9,7 @@ import { sendError } from "./errors.ts";
 import { Forwarder, type RequestState } from "./forward.ts";
 import { type LedgerEntry, LedgerWriter } from "./ledger.ts";
 import { RateLimiter } from "./limiter.ts";
+import { maskRequest } from "./pii.ts";
 import { estimateTokens, inspectRequest } from "./usage.ts";
 
 export interface Gateway {
@@ -138,6 +139,7 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
       relayedStatus: undefined,
       usage: undefined,
       capture: undefined,
+      unmask: undefined,
     };
     let cacheHit: "exact" | "semantic" | undefined;
     if (config.accessLog) {
@@ -205,9 +207,18 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
         "retry-after": String(Math.max(1, Math.ceil(retryAfterMs / 1000))),
       });
 
+    // Personal data is replaced with placeholders before anything leaves the gateway (ADR 0007).
+    // A request with nothing to mask is forwarded unchanged.
+    const masked = maskRequest(body, route.upstream, config.pii.mask);
+    if (masked.mapping.size > 0) {
+      state.unmask = masked.mapping;
+      // Stored replies only make sense with the mapping of the request that produced them.
+      if (cacheEnabled) res.setHeader("x-sluice-cache", "off");
+    }
+
     // Cache keys cover the client key (never shared, docs/adr/0006-cache.md), the path and query, and
     // the request headers that change what the provider does.
-    const useCache = cacheEnabled && !optedOut;
+    const useCache = cacheEnabled && !optedOut && masked.mapping.size === 0;
     const providerHeaders = PROVIDER_HEADERS.map((name) => String(req.headers[name] ?? "")).join("\n");
     const exactKey = useCache ? sha256(keyId, url.pathname, url.search, providerHeaders, body) : "";
     const exactHit = useCache && config.cache.exact ? replies.get(exactKey) : undefined;
@@ -311,7 +322,7 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
         if (vector !== undefined && scopeKey !== undefined) remember(scopeKey, vector, exactKey);
       };
     }
-    await forwarder.forward(req, res, state, route.upstream, url, body);
+    await forwarder.forward(req, res, state, route.upstream, url, masked.body);
   }
 
   const server = http.createServer((req, res) => {
