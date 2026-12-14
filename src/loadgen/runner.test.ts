@@ -216,3 +216,22 @@ test("extra headers are sent with every request and stay out of the result", asy
     "a key must never be written into a result file",
   );
 });
+
+test("with distinctPrompts, requests draw from that many different prompts, the same way every run", async () => {
+  const bodies: string[] = [];
+  const url = await serverReplying(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    bodies.push(Buffer.concat(chunks).toString());
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end('{"choices":[{"message":{"content":"ok"}}]}');
+  });
+  const run = () =>
+    runScenario(validateScenario({ name: "pool", url, rate: 40, durationS: 1, distinctPrompts: 5, seed: 3 }));
+  await run();
+  const first = [...bodies];
+  bodies.length = 0;
+  await run();
+  assert.equal(new Set(first).size, 5, "all five prompts were used");
+  assert.deepEqual(bodies.sort(), first.sort(), "the same prompts, the same number of times");
+});
