@@ -37,8 +37,9 @@ question. M4 builds both kinds of cache, and the measurement that decides whethe
    semantic cache; that cost is part of the measurement. If the embedding call fails, the request simply skips
    the semantic cache.
 
-8. **Brute-force search first.** Vectors are normalised once and stored in one flat `Float32Array` per scope, so
-   a lookup is a single pass of dot products. An approximate index (HNSW) is an optimisation experiment for later,
+8. **Brute-force search first.** Vectors are normalised once when stored (one `Float32Array` each, at most
+   10 000 per scope, oldest overwritten), so a lookup is a single pass of dot products. Packing them into one flat
+   array is a separate optimisation experiment. An approximate index (HNSW) is an optimisation experiment for later,
    to be measured against this baseline for both speed and recall.
 
 9. **Billing.** A hit is written to the ledger with source `cache` and the token counts of the reply that was
