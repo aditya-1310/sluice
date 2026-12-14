@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Result } from "../loadgen/result.ts";
 import { summarize } from "../stats/summary.ts";
-import { overheadTable } from "./overhead.ts";
+import { overheadSamples, overheadTable } from "./overhead.ts";
 
 function run(url: string, ttftP50Us: number, totalP99Us: number, overrides: Partial<Result> = {}): Result {
   const flat = summarize([1000]);
@@ -97,4 +97,14 @@ test("both runs of a pair aimed at the same target are refused", () => {
 test("runs that measured different amounts of work are refused", () => {
   const shorter = viaGateway(51_400, 151_500, { measured: 5000, outcomes: { ok: 5000 } });
   assert.throws(() => overheadTable([direct(51_000, 150_000)], [shorter]), /same number of requests/);
+});
+
+test("overhead samples: the added milliseconds of each pair, in run order, checked like the table", () => {
+  const samples = overheadSamples(
+    [direct(51_000, 150_000), direct(52_000, 151_000)],
+    [viaGateway(51_400, 151_500), viaGateway(52_900, 151_900)],
+  );
+  assert.deepEqual(samples["ttft p50 added"], [0.4, 0.9]);
+  assert.deepEqual(samples["total p99 added"], [1.5, 0.9]);
+  assert.throws(() => overheadSamples([direct(1, 1)], [direct(1, 1)]), /different targets/);
 });

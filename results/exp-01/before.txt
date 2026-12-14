@@ -1,0 +1,20 @@
+node v24.22.1
+1 key                        median 432.4 ns/request   (min 421.0, max 476.3, 7 runs of 2000000)
+1,000 keys                   median 457.7 ns/request   (min 437.8, max 518.6, 7 runs of 2000000)
+100,000 keys                 median 650.2 ns/request   (min 625.9, max 821.8, 7 runs of 2000000)
+node v24.22.1
+1 key                        median 382.5 ns/request   (min 347.0, max 429.9, 7 runs of 2000000)
+1,000 keys                   median 393.3 ns/request   (min 389.4, max 467.7, 7 runs of 2000000)
+100,000 keys                 median 472.3 ns/request   (min 466.8, max 726.4, 7 runs of 2000000)
+node v24.22.1
+1 key                        median 354.0 ns/request   (min 339.0, max 479.8, 7 runs of 2000000)
+1,000 keys                   median 415.2 ns/request   (min 389.2, max 461.5, 7 runs of 2000000)
+100,000 keys                 median 629.8 ns/request   (min 461.4, max 672.1, 7 runs of 2000000)
+node v24.22.1
+1 key                        median 411.0 ns/request   (min 368.0, max 521.2, 7 runs of 2000000)
+1,000 keys                   median 417.5 ns/request   (min 412.4, max 517.2, 7 runs of 2000000)
+100,000 keys                 median 568.8 ns/request   (min 555.4, max 659.3, 7 runs of 2000000)
+node v24.22.1
+1 key                        median 458.5 ns/request   (min 413.2, max 533.3, 7 runs of 2000000)
+1,000 keys                   median 431.0 ns/request   (min 418.7, max 519.8, 7 runs of 2000000)
+100,000 keys                 median 588.5 ns/request   (min 573.7, max 660.4, 7 runs of 2000000)

@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "scenario": {
+    "name": "aa-stream",
+    "url": "http://127.0.0.1:8080/v1/chat/completions",
+    "rate": 200,
+    "durationS": 35,
+    "warmupS": 5,
+    "arrival": "constant",
+    "seed": 1,
+    "stream": true,
+    "includeUsage": false,
+    "model": "mock-model",
+    "promptWords": 50,
+    "timeoutMs": 30000,
+    "maxInFlight": 10000,
+    "distinctPrompts": null
+  },
+  "env": {
+    "nodeVersion": "v24.22.1",
+    "v8Version": "13.6.233.17-node.58",
+    "platform": "linux",
+    "arch": "x64",
+    "kernel": "5.15.167.4-microsoft-standard-WSL2",
+    "cpuModel": "Intel(R) Core(TM) i7-10870H CPU @ 2.20GHz",
+    "cpuCount": 16,
+    "cpusAllowed": 1,
+    "memTotalMb": 3834,
+    "commit": "cd4a45ba5f7e73a3b3f320b464639f3410589831",
+    "dirty": false
+  },
+  "startedAt": "2026-12-14T10:24:53.124Z",
+  "wallS": 35.142503278,
+  "scheduled": 7000,
+  "measured": 6000,
+  "outcomes": {
+    "ok": 6000
+  },
+  "achievedRps": 200,
+  "peakInFlight": 35,
+  "ttftUs": {
+    "count": 6000,
+    "minUs": 50614.372,
+    "meanUs": 52137.72139566657,
+    "p50Us": 51951.53399999981,
+    "p90Us": 53047.72799999955,
+    "p95Us": 53257.659999999305,
+    "p99Us": 54373.18999999843,
+    "p999Us": 66487.71299999862,
+    "maxUs": 76031.74699999909
+  },
+  "totalUs": {
+    "count": 6000,
+    "minUs": 145777.46000000116,
+    "meanUs": 147310.47207866583,
+    "p50Us": 147363.18000000028,
+    "p90Us": 147846.66699999978,
+    "p95Us": 148154.5780000015,
+    "p99Us": 149340.8500000005,
+    "p999Us": 162490.93699999867,
+    "maxUs": 171860.55300000042
+  },
+  "schedLagUs": {
+    "count": 6000,
+    "minUs": 1.4890000002196757,
+    "meanUs": 19.492994166543514,
+    "p50Us": 3.23000000025786,
+    "p90Us": 8.144999999785796,
+    "p95Us": 14.006000001245411,
+    "p99Us": 311.63200000082725,
+    "p999Us": 2207.022999999026,
+    "maxUs": 11711.340000001655
+  },
+  "loopDelayMs": {
+    "p50": 0.0004470000000000862,
+    "p99": 1.069503,
+    "max": 14.097855
+  }
+}

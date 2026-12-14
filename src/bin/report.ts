@@ -1,10 +1,11 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { loadConfig } from "../gateway/config.ts";
 import type { LedgerEntry } from "../gateway/ledger.ts";
 import type { Result } from "../loadgen/result.ts";
 import { chaosTable } from "../report/chaos.ts";
+import { compareSamples } from "../report/compare.ts";
 import { type AutocannonResult, crossCheck } from "../report/crosscheck.ts";
-import { overheadTable } from "../report/overhead.ts";
+import { overheadSamples, overheadTable } from "../report/overhead.ts";
 import { noiseTable, summaryTable } from "../report/report.ts";
 import { usageTable } from "../report/usage.ts";
 
@@ -14,6 +15,8 @@ const usage = `usage:
   node src/bin/report.ts crosscheck <loadgen-result.json> <autocannon.json>
   node src/bin/report.ts overhead <direct-1.json> <gateway-1.json> [<direct-2.json> <gateway-2.json> ...]
   node src/bin/report.ts usage <ledger.jsonl> <gateway-config.json>
+  node src/bin/report.ts compare <before-samples.json> <after-samples.json>
+  node src/bin/report.ts overhead-samples <out.json> <direct-1.json> <gateway-1.json> [...]
   node src/bin/report.ts chaos <title> <label> <result.json> <provider-requests> [<label> <result.json> <provider-requests> ...]`;
 
 const [command, ...files] = process.argv.slice(2);
@@ -32,6 +35,54 @@ if (command === "crosscheck" && files.length === 2) {
     console.error(`cross-check not possible: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(2);
   }
+}
+if (command === "compare" && files.length === 2) {
+  type Samples = {
+    node: string;
+    commit?: string;
+    dirty?: boolean;
+    unit: string;
+    cases: Record<string, number[]>;
+  };
+  const before = readJson(files[0] as string) as Samples;
+  const after = readJson(files[1] as string) as Samples;
+  if (before.node !== after.node)
+    console.error(`warning: different Node versions (${before.node}, ${after.node})`);
+  if (before.unit !== after.unit) {
+    console.error(`cannot compare ${before.unit} with ${after.unit}`);
+    process.exit(2);
+  }
+  const rows = Object.keys(before.cases)
+    .filter((name) => after.cases[name] !== undefined)
+    .map((name) => {
+      const b = before.cases[name] as number[];
+      const a = after.cases[name] as number[];
+      const c = compareSamples(b, a);
+      const pct = (x: number) =>
+        Number.isFinite(x) ? `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%` : "n/a";
+      const p = c.p < 0.001 ? "<0.001" : c.p.toFixed(3);
+      return `| ${name} | ${b.length} / ${a.length} | ${c.beforeMedian.toFixed(2)} | ${c.afterMedian.toFixed(2)} | ${pct(c.relativeChange)} | ${c.low.toFixed(2)} to ${c.high.toFixed(2)} | ${p} | ${c.verdict} |`;
+    });
+  if (rows.length === 0) {
+    console.error("no matching case names between the two sample files");
+    process.exit(2);
+  }
+  const short = (commit: string | undefined) => (commit ?? "unknown").slice(0, 10);
+  const nodeLabel =
+    before.node === after.node ? `Node ${after.node}` : `Node ${before.node} -> ${after.node}`;
+  console.log(
+    [
+      `Before ${short(before.commit)}, after ${short(after.commit)}, ${nodeLabel}. Medians in ${before.unit}.`,
+      ...(before.dirty || after.dirty ? ["WARNING: at least one side had uncommitted code changes."] : []),
+      "A change is claimed only when the Mann-Whitney p is below 0.05 and the change is at least 2%;",
+      "the 95% bootstrap interval is a guide to its size.",
+      "",
+      "| case | runs | before | after | change | interval | p | verdict |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- |",
+      ...rows,
+    ].join("\n"),
+  );
+  process.exit(0);
 }
 if (command === "usage" && files.length === 2) {
   // A crash can leave the last line half written; such a line is skipped and counted, not fatal.
@@ -60,6 +111,20 @@ if (command === "chaos" && files.length >= 4 && (files.length - 1) % 3 === 0) {
     });
   }
   console.log(chaosTable(title, rows));
+  process.exit(0);
+}
+if (command === "overhead-samples" && files.length >= 3 && files.length % 2 === 1) {
+  // The added latency of each pair, saved in the format `compare` reads.
+  const [out, ...pairs] = files as [string, ...string[]];
+  const runs = pairs.map((file) => readJson(file) as Result);
+  const cases = overheadSamples(
+    runs.filter((_, i) => i % 2 === 0),
+    runs.filter((_, i) => i % 2 === 1),
+  );
+  const first = runs[0] as Result;
+  const dirty = runs.some((r) => r.env.dirty);
+  const file = { node: first.env.nodeVersion, commit: first.env.commit, dirty, unit: "ms added", cases };
+  writeFileSync(out, `${JSON.stringify(file, null, 2)}\n`);
   process.exit(0);
 }
 if (command === "overhead" && files.length >= 2 && files.length % 2 === 0) {

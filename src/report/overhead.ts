@@ -3,6 +3,31 @@ import { spread } from "./report.ts";
 
 const ms = (us: number) => (us / 1000).toFixed(2);
 
+const METRICS: [string, (r: Result) => number][] = [
+  ["ttft p50", (r) => r.ttftUs.p50Us],
+  ["ttft p99", (r) => r.ttftUs.p99Us],
+  ["total p50", (r) => r.totalUs.p50Us],
+  ["total p99", (r) => r.totalUs.p99Us],
+];
+
+/**
+ * The added milliseconds of every pair, per metric, in the order the pairs ran: the input to a
+ * before/after comparison of two gateway versions (`report.ts compare`). The pairs are checked
+ * exactly as for the overhead table.
+ */
+export function overheadSamples(
+  direct: readonly Result[],
+  viaGateway: readonly Result[],
+): Record<string, number[]> {
+  overheadTable(direct, viaGateway);
+  return Object.fromEntries(
+    METRICS.map(([label, pick]) => [
+      `${label} added`,
+      direct.map((d, i) => (pick(viaGateway[i] as Result) - pick(d)) / 1000),
+    ]),
+  );
+}
+
 /**
  * What the gateway adds, from paired runs: each pair is the same scenario sent
  * once straight to the provider and once through the gateway. The fake
@@ -36,12 +61,7 @@ export function overheadTable(direct: readonly Result[], viaGateway: readonly Re
     throw new Error(`overhead needs runs with no failed requests (${failed} failed)`);
   }
 
-  const metrics: [string, (r: Result) => number][] = [
-    ["ttft p50", (r) => r.ttftUs.p50Us],
-    ["ttft p99", (r) => r.ttftUs.p99Us],
-    ["total p50", (r) => r.totalUs.p50Us],
-    ["total p99", (r) => r.totalUs.p99Us],
-  ];
+  const metrics: [string, (r: Result) => number][] = METRICS;
   const rows = metrics.map(([label, pick]) => {
     const added = spread(direct.map((d, i) => pick(viaGateway[i] as Result) - pick(d)));
     return `| ${label} | ${ms(spread(direct.map(pick)).median)} | ${ms(spread(viaGateway.map(pick)).median)} | ${ms(added.median)} | ${ms(added.min)} | ${ms(added.max)} |`;

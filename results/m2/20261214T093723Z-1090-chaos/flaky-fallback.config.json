@@ -1,0 +1,30 @@
+{
+  "listen": {
+    "host": "127.0.0.1",
+    "port": 8080
+  },
+  "upstreams": {
+    "openai": [
+      {
+        "name": "primary",
+        "baseUrl": "http://127.0.0.1:9000",
+        "apiKeyEnv": null
+      },
+      {
+        "name": "backup",
+        "baseUrl": "http://127.0.0.1:9001",
+        "apiKeyEnv": null
+      }
+    ]
+  },
+  "keys": [
+    {
+      "id": "bench",
+      "sha256": "d621d0e814d49c913ee27f0d085f81a2c37d729f11ffc231bc5a3926292550b6"
+    }
+  ],
+  "resilience": {
+    "firstByteTimeoutMs": 1000,
+    "idleTimeoutMs": 1000
+  }
+}

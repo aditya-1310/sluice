@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "scenario": {
+    "name": "aa-stream",
+    "url": "http://127.0.0.1:9000/v1/chat/completions",
+    "rate": 200,
+    "durationS": 35,
+    "warmupS": 5,
+    "arrival": "constant",
+    "seed": 1,
+    "stream": true,
+    "includeUsage": false,
+    "model": "mock-model",
+    "promptWords": 50,
+    "timeoutMs": 30000,
+    "maxInFlight": 10000
+  },
+  "env": {
+    "nodeVersion": "v24.22.1",
+    "v8Version": "13.6.233.17-node.58",
+    "platform": "linux",
+    "arch": "x64",
+    "kernel": "5.15.167.4-microsoft-standard-WSL2",
+    "cpuModel": "Intel(R) Core(TM) i7-10870H CPU @ 2.20GHz",
+    "cpuCount": 16,
+    "cpusAllowed": 1,
+    "memTotalMb": 3834,
+    "commit": "b71043e82f84bd9654299f269522258b9043194b",
+    "dirty": false
+  },
+  "startedAt": "2026-12-14T09:47:56.595Z",
+  "wallS": 35.142157218,
+  "scheduled": 7000,
+  "measured": 6000,
+  "outcomes": {
+    "ok": 6000
+  },
+  "achievedRps": 200,
+  "peakInFlight": 33,
+  "ttftUs": {
+    "count": 6000,
+    "minUs": 50316.48700000005,
+    "meanUs": 51389.09899383369,
+    "p50Us": 51379.580000000715,
+    "p90Us": 52301.86099999992,
+    "p95Us": 52547.513000001345,
+    "p99Us": 53342.08800000124,
+    "p999Us": 62254.47400000121,
+    "maxUs": 71721.4750000021
+  },
+  "totalUs": {
+    "count": 6000,
+    "minUs": 145326.29600000018,
+    "meanUs": 146841.7421031673,
+    "p50Us": 146947.68100000147,
+    "p90Us": 147495.73099999907,
+    "p95Us": 147716.54000000126,
+    "p99Us": 148696.94399999935,
+    "p999Us": 156585.13200000016,
+    "maxUs": 166657.1960000001
+  },
+  "schedLagUs": {
+    "count": 6000,
+    "minUs": 1.6500000019732397,
+    "meanUs": 27.903905500467317,
+    "p50Us": 4.721000001154607,
+    "p90Us": 12.904999999591382,
+    "p95Us": 22.093000001405017,
+    "p99Us": 272.000000000844,
+    "p999Us": 4726.883000000271,
+    "maxUs": 16736.147999999957
+  },
+  "loopDelayMs": {
+    "p50": 0.017854999999999954,
+    "p99": 1.2179829999999998,
+    "max": 16.612799
+  }
+}

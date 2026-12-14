@@ -1,0 +1,25 @@
+node v24.22.1, median of 7 runs
+mask: request with nothing to mask     54.3 us   (1.8 KiB)
+mask: request with personal data       42.5 us   (1.8 KiB)
+unmask: whole reply                     8.3 us   (1.8 KiB)
+unmask: stream                        568.9 us   (16.2 KiB)
+node v24.22.1, median of 7 runs
+mask: request with nothing to mask     47.5 us   (1.8 KiB)
+mask: request with personal data       41.3 us   (1.8 KiB)
+unmask: whole reply                     8.2 us   (1.8 KiB)
+unmask: stream                        544.7 us   (16.2 KiB)
+node v24.22.1, median of 7 runs
+mask: request with nothing to mask     54.1 us   (1.8 KiB)
+mask: request with personal data       38.0 us   (1.8 KiB)
+unmask: whole reply                     7.4 us   (1.8 KiB)
+unmask: stream                        576.8 us   (16.2 KiB)
+node v24.22.1, median of 7 runs
+mask: request with nothing to mask     54.1 us   (1.8 KiB)
+mask: request with personal data       42.6 us   (1.8 KiB)
+unmask: whole reply                     8.4 us   (1.8 KiB)
+unmask: stream                        526.1 us   (16.2 KiB)
+node v24.22.1, median of 7 runs
+mask: request with nothing to mask     47.6 us   (1.8 KiB)
+mask: request with personal data       38.6 us   (1.8 KiB)
+unmask: whole reply                     7.5 us   (1.8 KiB)
+unmask: stream                        579.4 us   (16.2 KiB)
