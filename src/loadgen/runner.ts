@@ -13,7 +13,8 @@ const POLL_BELOW_MS = 2;
 /** How often Node samples the event loop to see whether it is keeping up. */
 const LOOP_TICK_MS = 1;
 
-function requestBody(scenario: Scenario): Buffer {
+/** The exact body sent for every request of a scenario. Exported so other tools can send the same one. */
+export function requestBody(scenario: Scenario): Buffer {
   return Buffer.from(
     JSON.stringify({
       model: scenario.model,

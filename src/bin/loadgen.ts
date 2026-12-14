@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { runScenario } from "../loadgen/runner.ts";
+import { requestBody, runScenario } from "../loadgen/runner.ts";
 import { loadScenario } from "../loadgen/scenario.ts";
 
 const { values } = parseArgs({
@@ -9,6 +9,8 @@ const { values } = parseArgs({
     /** Send the same scenario somewhere else, for example through the gateway instead of straight to the mock. */
     url: { type: "string" },
     out: { type: "string" },
+    /** Print the request body this scenario sends, then exit. Used to give another tool the same body. */
+    "print-body": { type: "boolean", default: false },
   },
 });
 
@@ -21,6 +23,10 @@ if (!values.scenario) {
 
 const scenario = loadScenario(values.scenario);
 if (values.url) scenario.url = values.url;
+if (values["print-body"]) {
+  process.stdout.write(requestBody(scenario));
+  process.exit(0);
+}
 
 console.error(
   `running "${scenario.name}": ${scenario.rate} rps for ${scenario.durationS} s against ${scenario.url}`,
