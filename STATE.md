@@ -2,13 +2,13 @@
 
 Any session or model resuming this work reads this file first. Update it at the end of every step, then commit and push.
 
-Last updated: 2026-12-14 11:30 IST
+Last updated: 2026-12-14 12:00 IST
 
 ## Phase
 
 PLANNING COMPLETE. No gateway code exists yet.
 
-Next: the owner switches to Opus 5.5. Execution then starts at milestone M0 in PLAN.md.
+Next: settle the language (see Open decisions), then update PLAN.md sections 5, 6 and 10 for it and start M0.
 
 ## Agreements with the owner
 
@@ -45,7 +45,7 @@ Next: the owner switches to Opus 5.5. Execution then starts at milestone M0 in P
 
 | Decision | Default |
 |---|---|
-| Language | **Decided 2026-12-14: Go.** Go 1.27.4 installed on Windows from the official zip (checksum verified) at `C:\Users\bhada\sdk\go1.27.4`, on the user PATH. Go inside WSL2 is not installed yet; M0 needs it for `-race` and benchmarks. |
+| Language | **REOPENED 2026-12-14: the owner does not know Go and asked to switch. Choosing between Java 21 and TypeScript on Node.js. M0 is paused until this is settled; no gateway code exists.** Earlier state: Go 1.27.4 installed on Windows from the official zip (checksum verified) at `C:\Users\bhada\sdk\go1.27.4`, on the user PATH. Go inside WSL2 is not installed yet; M0 needs it for `-race` and benchmarks. |
 | Name | `sluice` |
 | Spend | $0: mock upstream, local embeddings, free tiers |
 | Skills to install | **Done 2026-12-14:** 11 skill folders in `.claude/skills/`, see the "Installed" section of `docs/research/agent-skills.md`. |
