@@ -24,22 +24,27 @@ for url in "$MOCK_URL" "$GATEWAY_URL"; do
   fi
 done
 
-OUT=results/$LABEL/$(date -u +%Y%m%dT%H%M%SZ)-$(basename "$SCENARIO" .json)
+OUT=results/$LABEL/$(date -u +%Y%m%dT%H%M%SZ)-$$-$(basename "$SCENARIO" .json)
 mkdir -p "$OUT"
 cp "$PROFILE" "$OUT/profile.json"
 
 # A throwaway client key for this run. The config gets its hash; the key itself
-# lives only in this script's environment and is never written to disk.
+# stays in a shell variable. It travels between processes only on stdin or in the
+# load generator's environment, never as a command-line argument, so it does not
+# show up in process listings, and it is never written to disk.
 KEYGEN=$(node src/bin/keygen.ts --id bench --json)
-SLUICE_BENCH_KEY=$(node -p 'JSON.parse(process.argv[1]).key' "$KEYGEN")
-export SLUICE_BENCH_KEY
-node -e '
-  const entry = JSON.parse(process.argv[1]).entry;
-  process.stdout.write(JSON.stringify({
-    listen: { host: "127.0.0.1", port: 8080 },
-    upstreams: { openai: { baseUrl: process.argv[2], apiKeyEnv: null } },
-    keys: [entry],
-  }, null, 2) + "\n");' "$KEYGEN" "$MOCK_URL" >"$OUT/gateway-config.json"
+BENCH_KEY=$(printf '%s' "$KEYGEN" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).key))')
+printf '%s' "$KEYGEN" | node -e '
+  let s = "";
+  process.stdin.on("data", (d) => (s += d)).on("end", () => {
+    const entry = JSON.parse(s).entry;
+    process.stdout.write(JSON.stringify({
+      listen: { host: "127.0.0.1", port: 8080 },
+      upstreams: { openai: { baseUrl: process.argv[1], apiKeyEnv: null } },
+      keys: [entry],
+    }, null, 2) + "\n");
+  });' "$MOCK_URL" >"$OUT/gateway-config.json"
+unset KEYGEN
 
 # Three processes, three physical cores, so none steals time from another.
 PIN_MOCK=()
@@ -78,8 +83,9 @@ run_direct() {
 }
 run_gateway() {
   curl -fs -X POST "$MOCK_URL/_mock/reset" >/dev/null
-  "${PIN_LOAD[@]}" node src/bin/loadgen.ts --scenario "$SCENARIO" --url "$GATEWAY_URL$ENDPOINT" \
-    --bearer-env SLUICE_BENCH_KEY --out "$OUT/gateway-$1.json"
+  # The key is exported to the load generator alone, not to the mock or the gateway.
+  SLUICE_BENCH_KEY=$BENCH_KEY "${PIN_LOAD[@]}" node src/bin/loadgen.ts --scenario "$SCENARIO" \
+    --url "$GATEWAY_URL$ENDPOINT" --bearer-env SLUICE_BENCH_KEY --out "$OUT/gateway-$1.json"
   curl -fs "$MOCK_URL/_mock/ledger" >"$OUT/ledger-gateway-$1.json"
   sleep 2
 }

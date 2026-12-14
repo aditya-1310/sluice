@@ -48,6 +48,18 @@ with no tricks to make it slow and none to make it fast. Later improvements are 
 - An Anthropic-style endpoint in the fake provider. The pass-through code is the same for both surfaces, so
   the byte-exact tests use a recording upstream instead, and the M1 baseline is measured on the chat completions surface.
 
+## Known limits of v0, found in review and left for M2
+
+These are real, and they are the same problem: v0 has no limits in time or in number.
+
+- **No cap on connections.** Neither the gateway's own server nor its connection pools to providers limit how
+  many connections are open, and with no timeouts a stalled provider holds each one indefinitely. One
+  authenticated client could therefore tie up sockets without bound. M2 adds timeouts and pool limits together,
+  because a pool limit without timeouts just turns a stall into a queue.
+- **No retry when a reused connection turns out to be dead.** If a provider closes an idle keep-alive connection
+  at the moment the gateway reuses it, that request fails with a 502. The fake provider keeps idle connections
+  for ten minutes, so the benchmarks do not hit this; real providers may. M2's retry policy covers it.
+
 ## Consequences
 
 - If the upstream never answers, v0 waits forever. That is M2's first job.

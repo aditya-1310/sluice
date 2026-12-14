@@ -17,7 +17,7 @@ if curl -fs "$MOCK_URL/healthz" >/dev/null; then
   exit 1
 fi
 
-OUT=results/noise-floor/$(date -u +%Y%m%dT%H%M%SZ)-$(basename "$SCENARIO" .json)
+OUT=results/noise-floor/$(date -u +%Y%m%dT%H%M%SZ)-$$-$(basename "$SCENARIO" .json)
 mkdir -p "$OUT"
 cp "$PROFILE" "$OUT/profile.json"
 
