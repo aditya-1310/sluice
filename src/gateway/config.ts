@@ -44,6 +44,8 @@ export interface CacheConfig {
   ttlMs: number;
   maxBytes: number;
   maxEntryBytes: number;
+  /** Most embedding vectors kept for the semantic cache, across all scopes. */
+  maxVectors: number;
 }
 
 /** See docs/adr/0004-resilience.md for what each setting is for. */
@@ -325,22 +327,33 @@ export function validateConfig(raw: unknown): GatewayConfig {
 
 function checkCache(raw: unknown): CacheConfig {
   const input = asObject(raw, "cache");
-  rejectUnknownKeys(input, ["exact", "semantic", "ttlMs", "maxBytes", "maxEntryBytes"], "cache");
+  rejectUnknownKeys(
+    input,
+    ["exact", "semantic", "ttlMs", "maxBytes", "maxEntryBytes", "maxVectors"],
+    "cache",
+  );
   const {
     exact = false,
     semantic = null,
     ttlMs = 3_600_000,
     maxBytes = 64 * 1024 * 1024,
     maxEntryBytes = 1024 * 1024,
+    maxVectors = 20_000,
   } = input;
   requireThat(typeof exact === "boolean", "cache.exact", "must be true or false");
   for (const [field, value] of [
     ["ttlMs", ttlMs],
     ["maxBytes", maxBytes],
     ["maxEntryBytes", maxEntryBytes],
+    ["maxVectors", maxVectors],
   ] as const) {
     requireThat(isInteger(value) && value >= 1, `cache.${field}`, "must be a whole number, 1 or more");
   }
+  requireThat(
+    (maxEntryBytes as number) <= (maxBytes as number),
+    "cache.maxEntryBytes",
+    "cannot be larger than cache.maxBytes",
+  );
   let checkedSemantic: CacheConfig["semantic"] = null;
   if (semantic !== null) {
     const sem = asObject(semantic, "cache.semantic");
@@ -389,6 +402,7 @@ function checkCache(raw: unknown): CacheConfig {
     ttlMs: ttlMs as number,
     maxBytes: maxBytes as number,
     maxEntryBytes: maxEntryBytes as number,
+    maxVectors: maxVectors as number,
   };
 }
 
