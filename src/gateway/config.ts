@@ -35,10 +35,26 @@ function checkUpstream(raw: unknown, name: UpstreamName): UpstreamConfig {
   const input = asObject(raw, `upstreams.${name}`);
   rejectUnknownKeys(input, ["baseUrl", "apiKeyEnv"], `upstreams.${name}`);
   const { baseUrl, apiKeyEnv } = { ...defaultUpstreams[name], ...input };
+  requireThat(typeof baseUrl === "string", `upstreams.${name}.baseUrl`, "must be a URL");
+  let parsed: URL | undefined;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    // reported below
+  }
+  // Request paths are appended to the base URL, so it may carry a path prefix but nothing
+  // that would swallow or redirect them: no query, no fragment, no credentials.
   requireThat(
-    typeof baseUrl === "string" && /^https?:\/\/[^/]/.test(baseUrl),
+    parsed !== undefined &&
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      parsed.search === "" &&
+      parsed.hash === "" &&
+      parsed.username === "" &&
+      parsed.password === "" &&
+      !baseUrl.includes("?") &&
+      !baseUrl.includes("#"),
     `upstreams.${name}.baseUrl`,
-    "must start with http:// or https://",
+    "must be http(s)://host[:port][/path] with no query, fragment or credentials",
   );
   requireThat(
     apiKeyEnv === null || (typeof apiKeyEnv === "string" && apiKeyEnv !== ""),
@@ -51,6 +67,7 @@ function checkUpstream(raw: unknown, name: UpstreamName): UpstreamConfig {
 function checkKeys(raw: unknown): KeyConfig[] {
   requireThat(Array.isArray(raw), "keys", "must be a list");
   const ids = new Set<string>();
+  const hashes = new Set<string>();
   return raw.map((entry, i) => {
     const key = asObject(entry, `keys[${i}]`);
     // An unknown field here is most likely someone pasting the key itself next to its hash.
@@ -64,7 +81,10 @@ function checkKeys(raw: unknown): KeyConfig[] {
     );
     requireThat(!ids.has(id), `keys[${i}].id`, `is a duplicate of an earlier key id "${id}"`);
     ids.add(id);
-    return { id, sha256: sha256.toLowerCase() };
+    const hash = sha256.toLowerCase();
+    requireThat(!hashes.has(hash), `keys[${i}].sha256`, "is a duplicate: two ids cannot share one key");
+    hashes.add(hash);
+    return { id, sha256: hash };
   });
 }
 
