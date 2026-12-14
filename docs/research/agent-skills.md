@@ -73,3 +73,10 @@ Project rules that override what these skills say:
 - `tdd` may refer to a `codebase-design` skill that is not installed; skip that reference.
 - Run `/teach` from a `learn/` subfolder so its lesson files stay out of the repo root.
 - Tools the Go skills assume but do not install: `benchstat` (needed in M0), `gotests`, `goleak`. Each needs the owner's OK when first used.
+
+## Language change (2026-12-14)
+
+The project moved from Go to TypeScript before any code was written. The four Go skills
+(golang-benchmark, golang-performance, golang-testing, golang-concurrency) were deleted from `.claude/skills/`.
+No TypeScript-specific skill was added: the seven remaining skills are language-neutral, and a small stack is the point.
+The `samber/cc-skills-golang` rows and notes above are kept as a record of what was reviewed.

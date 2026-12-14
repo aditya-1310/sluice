@@ -2,13 +2,13 @@
 
 Any session or model resuming this work reads this file first. Update it at the end of every step, then commit and push.
 
-Last updated: 2026-12-14 12:00 IST
+Last updated: 2026-12-14 12:40 IST
 
 ## Phase
 
-PLANNING COMPLETE. No gateway code exists yet.
+EXECUTION, milestone M0. No gateway code exists yet (M0 builds the measuring instruments).
 
-Next: settle the language (see Open decisions), then update PLAN.md sections 5, 6 and 10 for it and start M0.
+Next: milestone M0 in PLAN.md (in progress on branch `m0-foundations`).
 
 ## Agreements with the owner
 
@@ -29,7 +29,7 @@ Next: settle the language (see Open decisions), then update PLAN.md sections 5, 
 - [x] last30days engine run for "Claude Code skills" (raw file: `C:\Users\bhada\Documents\Last30Days\claude-code-skills-raw-v3.md`,
       compact output: `C:\Users\bhada\AppData\Local\Temp\claude\s\873483446051\scratchpad\runC_out.md`)
 - [x] X read in the owner's browser for the skills topic (findings are in `docs/research/agent-skills.md`)
-- [x] Machine probe: 8 cores / 16 threads, 7.8 GB RAM, Windows 11, WSL2 Ubuntu-22.04, Docker 28, Rust 1.97, Go 1.27.4 (Windows only)
+- [x] Machine probe: 8 cores / 16 threads, 7.8 GB RAM, Windows 11, WSL2 Ubuntu-22.04, Docker 28, Rust 1.97, Node 24.22.1, Java 21
 - [x] Private GitHub repo created and first push
 - [x] One-shot resume scheduled in the planning session for 2026-12-14 05:53 IST
 
@@ -45,8 +45,8 @@ Next: settle the language (see Open decisions), then update PLAN.md sections 5, 
 
 | Decision | Default |
 |---|---|
-| Language | **REOPENED 2026-12-14: the owner does not know Go and asked to switch. Choosing between Java 21 and TypeScript on Node.js. M0 is paused until this is settled; no gateway code exists.** Earlier state: Go 1.27.4 installed on Windows from the official zip (checksum verified) at `C:\Users\bhada\sdk\go1.27.4`, on the user PATH. Go inside WSL2 is not installed yet; M0 needs it for `-race` and benchmarks. |
+| Language | **Decided 2026-12-14: TypeScript on Node.js 24.** The owner does not know Go. Go was installed earlier the same day (Windows `C:\Users\bhada\sdk\go1.27.4`, WSL `~/sdk/go1.27.4`) and is now unused. |
 | Name | `sluice` |
 | Spend | $0: mock upstream, local embeddings, free tiers |
-| Skills to install | **Done 2026-12-14:** 11 skill folders in `.claude/skills/`, see the "Installed" section of `docs/research/agent-skills.md`. |
+| Skills | 7 skill folders in `.claude/skills/` from mattpocock/skills. The 4 Go skills were removed when the language changed. |
 | Repo visibility | private until the first real numbers exist |

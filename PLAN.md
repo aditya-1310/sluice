@@ -1,6 +1,6 @@
 # PLAN - sluice, an LLM gateway built to be measured
 
-Written 2026-12-14 on Fable 5.2 for execution on Opus 5.5. Read [STATE.md](STATE.md) first for the current position.
+Written 2026-12-14 on Fable 5.2 for execution on Opus 5.5. Language changed from Go to TypeScript on Node.js the same day, before any code was written, because the owner knows JavaScript and must be able to explain every line. Read [STATE.md](STATE.md) first for the current position.
 
 ## 1. What this is and why it stands out
 
@@ -58,32 +58,41 @@ Provider facts the design must respect:
 - A fallback to another provider loses the first provider's prompt cache. The ledger records that cost so it is visible (a gap users asked for).
 - A client disconnect is not an upstream failure and must not trip the breaker.
 
-Operational surface: one binary, one config file, hot reload by atomic pointer swap, `/healthz`, Prometheus metrics,
-pprof on a localhost-only admin port, header allowlist, no body logging by default.
+Operational surface: one process, one config file, hot reload by swapping one config reference, `/healthz`, Prometheus metrics,
+profiling hooks on a localhost-only admin port, header allowlist, no body logging by default.
 
 ## 5. Toolchain
 
 | Item | Choice | Note |
 |---|---|---|
-| Language | Go 1.27.4 | Installed on Windows 2026-12-14; WSL2 install is part of M0. Reads simply, has pprof, benchmarks, fuzzing and `benchstat` built in or official, and builds fast on 8 GB RAM. |
-| Race tests and benchmarks | WSL2 Ubuntu-22.04 | `go test -race` needs cgo; Linux also gives stable timers, `taskset` and `perf`. Windows timers are too coarse for sub-millisecond work. |
-| Dependencies | stdlib first | Each third-party module gets a line in `docs/dependencies.md` saying why. |
-| Charts and data prep | Python via `uv` | Already installed. |
-| Embeddings | local model through Python `fastembed`, served to the gateway over HTTP | $0, no GPU needed. |
-| Comparison targets | Docker | Only for the comparison runs; native binaries otherwise, because of 8 GB RAM. |
-| CI | GitHub Actions | vet, staticcheck, `-race`, fuzz smoke, govulncheck, a smoke benchmark. |
+| Language | TypeScript on Node.js 24 | Decided by the owner 2026-12-14. Node 24 runs `.ts` files directly (type stripping), so there is no build step. Only erasable TypeScript syntax is used: no enums, no parameter properties. |
+| Type checking | `tsc --noEmit`, strict mode | `typescript` and `@types/node` are dev dependencies. |
+| Tests | built-in `node:test` and `node:assert` | No test framework dependency. |
+| Format and lint | Biome | One dev dependency for both. |
+| Runtime dependencies | none unless justified | Node's standard library first. Each package gets a line in `docs/dependencies.md` saying why. |
+| Benchmarks | WSL2 Ubuntu-22.04 | Linux gives finer timers, `taskset` for CPU pinning and `perf`. Windows is for editing and unit tests. |
+| Profiling | `node --cpu-prof`, `--heap-prof`, `perf_hooks` event-loop delay | Built in. |
+| Embeddings | local model through Python `fastembed`, served over HTTP | $0, no GPU needed. Decided again in M4. |
+| Comparison targets | Docker | Only for the comparison runs; plain processes otherwise, because of 8 GB RAM. |
+| CI | GitHub Actions | type check, Biome, tests, `npm audit`, an end-to-end smoke test. |
 
-If the owner prefers another language, only this section and the layout change.
+What Node changes compared with a threaded language, and how the plan handles it:
+- JavaScript runs on one thread. The gateway scales across cores with worker processes (`node:cluster`), which becomes an experiment in M6.
+- The load generator is also one thread. If it falls behind, its numbers are wrong. Every result therefore records the scheduling lag
+  and the event-loop delay of the load generator itself, and a run where those are high is rejected.
+- There is no data-race detector and little need for one. Concurrency bugs here are ordering bugs across `await` points; tests cover those.
 
 ## 6. Repository layout (target)
 
 ```
-cmd/sluice/        gateway binary
-cmd/mockllm/       deterministic fake provider with fault injection and its own usage ledger
-cmd/loadgen/       open-loop load generator that measures TTFT and total latency
-internal/          proxy, auth, ratelimit, cache, vector, pii, breaker, ledger, config, metrics
-bench/scenarios/   one file per benchmark scenario
-bench/report/      Python: results -> tables and charts
+src/bin/           entry points: sluice (gateway), mockllm, loadgen, report
+src/mockllm/       deterministic fake provider with fault injection and its own usage ledger
+src/loadgen/       open-loop load generator that measures TTFT and total latency
+src/stats/ sse/ envinfo/   shared helpers
+src/gateway/       proxy, auth, ratelimit, cache, vector, pii, breaker, ledger, config, metrics (from M1)
+src/**/*.test.ts   tests live next to the code they test
+bench/scenarios/   one JSON file per benchmark scenario
+bench/             run scripts
 results/           committed result files, one folder per tagged run, with environment capture
 docs/experiments/  EXP-NN.md, written by the owner
 docs/explainers/   animated HTML explainers, one per subsystem
@@ -95,10 +104,10 @@ docs/study/        study guide and interview drill per milestone
 
 - **Paired measurement.** Every scenario runs twice: loadgen -> mock, and loadgen -> gateway -> mock. Overhead is the difference.
 - **Open-loop load.** Requests are sent on a fixed or Poisson schedule regardless of responses, which avoids coordinated omission.
-- **Streaming.** TTFT and total latency are recorded separately into HDR histograms. The mock's TTFT and token rate are scripted.
-- **Cross-check.** loadgen's non-streaming numbers are validated against an established tool (vegeta or oha); streaming against GuideLLM if feasible.
-- **Isolation.** CPU pinning in WSL2, loadgen and gateway on separate cores, nothing else running, at least 5 repeats, report median and spread.
-- **Environment capture.** CPU, RAM, kernel, Go version, commit hash and config are saved with every result.
+- **Streaming.** TTFT and total latency are recorded separately, every sample kept, percentiles computed exactly. The mock's TTFT and token rate are scripted.
+- **Cross-check.** loadgen's non-streaming numbers are validated against an established tool (autocannon or oha); streaming against GuideLLM if feasible.
+- **Isolation.** CPU pinning in WSL2, loadgen, gateway and mock as separate processes on separate cores, nothing else running, at least 5 repeats, report median and spread.
+- **Environment capture.** CPU, RAM, kernel, Node version, commit hash and config are saved with every result.
 - **Arrival patterns** from BurstGPT or the Azure LLM trace. **Prompt text** from the vCache benchmark sets or WildChat.
 - **Publication run.** Headline numbers are repeated once on a small cloud VM (optional, only real spend in the plan, owner's call).
 
@@ -113,7 +122,7 @@ Claims the harness will produce:
 | Semantic cache false-hit rate vs hit rate, threshold sweep | offline eval on the vCache sets |
 | PII precision and recall | labeled set |
 | Ledger reconciles exactly with the mock's ledger after chaos | billing invariant |
-| Overhead vs LiteLLM and one Go or Rust gateway, configs published | comparison |
+| Overhead vs LiteLLM, Portkey (also TypeScript) and one Go or Rust gateway, configs published | comparison |
 
 ## 8. Milestones
 
@@ -121,16 +130,16 @@ Every milestone follows the same loop: write verifiers -> implement until they p
 Each ends with a results file, an animated explainer, a study guide and ten interview questions for the owner.
 
 ### M0 - Foundations and the measuring instruments
-- Install Go (after OK), `go mod init`, CI, Makefile-equivalent task script, lint config.
-- `cmd/mockllm`: scripted TTFT and token rate, fault profiles, usage ledger, deterministic by seed.
-- `cmd/loadgen`: open-loop, TTFT + total latency, HDR histograms, JSON results.
-- Report generator and environment capture.
-- **Done when:** mock and loadgen have unit tests; loadgen agrees with vegeta/oha within a stated tolerance on a non-streaming run; an A/A run produces the noise floor and it is committed.
+- Node project: `package.json`, strict `tsconfig.json`, Biome, CI, one `npm run check` command. Node 24 inside WSL2.
+- `mockllm`: scripted TTFT and token rate, fault profiles, usage ledger, deterministic by seed and request id.
+- `loadgen`: open-loop, TTFT + total latency from the intended send time, exact percentiles, self-monitoring, JSON results.
+- Report tool and environment capture.
+- **Done when:** mock and loadgen have tests; loadgen agrees with autocannon or oha within a stated tolerance on a non-streaming run; an A/A run produces the noise floor and it is committed.
 
 ### M1 - Honest v0 proxy and baseline
 - Pass-through for both API surfaces, streaming included, virtual-key auth, config file.
 - **Verifiers first:** golden tests that the Anthropic path is byte-identical in and out; SSE relay tests with awkward chunk boundaries; auth tests.
-- **Done when:** verifiers pass with `-race`; baseline overhead and TTFT numbers are committed as `results/v0`. **First resume-ready checkpoint.**
+- **Done when:** verifiers pass on Windows and Linux; baseline overhead and TTFT numbers are committed as `results/v0`. **First resume-ready checkpoint.**
 
 ### M2 - Resilience
 - Timeouts, retry budget, circuit breaker, pre-first-byte fallback, client-disconnect handling.
@@ -141,7 +150,7 @@ Each ends with a results file, an animated explainer, a study guide and ten inte
 - Token buckets for RPM and TPM, estimate-then-reconcile, micro-dollar ledger with cache-token pricing and fallback cache-loss cost.
 - **Owner builds the token bucket alone first**, then compares with the agent's version.
 - **Verifiers first:** property tests for the bucket; the billing-invariant test against the mock's ledger.
-- **Done when:** the invariant holds after a chaos run; limiter microbenchmarks are committed. **Second resume-ready checkpoint.**
+- **Done when:** the invariant holds after a chaos run; limiter microbenchmarks are committed (ledger storage: built-in `node:sqlite`, decided in M3). **Second resume-ready checkpoint.**
 
 ### M4 - Caching
 - Exact cache, then semantic cache with a brute-force vector scan.
@@ -155,14 +164,15 @@ Each ends with a results file, an animated explainer, a study guide and ten inte
 - **Done when:** precision/recall and the added latency of masking are committed.
 
 ### M6 - Optimization journal
-One experiment at a time, each with a hypothesis, a profile, a change, a benchstat comparison and a verdict. Candidates:
-connection pooling (Go's default is 2 idle connections per host), partial JSON parsing, SSE flush strategy, buffer pooling,
-limiter lock contention (mutex -> sharded -> atomic), vector scan (naive -> normalized dot -> flat array -> int8 -> from-scratch HNSW with recall vs latency),
-batched ledger writes, GC tuning, hedged requests.
+One experiment at a time, each with a hypothesis, a profile, a change, a before/after comparison with repeats and a verdict. Candidates:
+outbound connection pooling and keep-alive settings, reading only the needed JSON fields instead of `JSON.parse` on the whole body,
+stream relay strategy and backpressure (pipe vs manual chunk handling), staying in `Buffer` instead of converting to strings,
+hash choice for cache keys, vector scan (plain arrays -> `Float32Array` normalized dot -> one flat typed array -> int8 -> from-scratch HNSW with recall vs latency),
+batched ledger writes, garbage-collector settings, scaling across cores with worker processes, hedged requests.
 - **Done when:** at least six experiments are written up by the owner, including at least one that failed. HNSW is the flagship stretch.
 
 ### M7 - Comparison and publication
-- Comparison runs against LiteLLM and one Go or Rust gateway, configs published. Optional cloud publication run.
+- Comparison runs against LiteLLM, Portkey and one Go or Rust gateway, configs published. Optional cloud publication run.
 - README generated from results, design doc, blog post, Show HN draft, resume bullets with the numbers and links to the result files.
 - Going public, posting anywhere and any spend are the owner's decisions.
 
@@ -181,9 +191,9 @@ See [docs/research/agent-skills.md](docs/research/agent-skills.md) for evidence 
 | Stage | Skills |
 |---|---|
 | Before each milestone | `grill-with-docs` (design interview, ADRs) |
-| Writing code | `karpathy-guidelines`, `tdd`, `golang-testing`, `golang-concurrency` |
+| Writing code | `karpathy-guidelines`, `tdd` |
 | Bugs and regressions | `diagnosing-bugs` |
-| Benchmarks and experiments | `experimental-design`, `statistical-analysis`, `golang-benchmark`, `golang-performance`, `dataviz` |
+| Benchmarks and experiments | `experimental-design`, `statistical-analysis`, `dataviz` |
 | Before merge or tag | `code-review`, `security-review`, `simplify` |
 | Provider behaviour | `claude-api` |
 | Docs and explainers | `agency-technical-writer` |
@@ -211,14 +221,15 @@ See [docs/research/agent-skills.md](docs/research/agent-skills.md) for evidence 
 | The owner cannot explain the code | Study loop per milestone, owner-built components, owner-written experiment log |
 | Scope creep | Section 3 non-goals; a new feature needs an ADR |
 | Benchmark looks like a vendor benchmark | Integrity rules, published configs, external references next to every percentage |
-| A malicious skill or dependency | Read every SKILL.md before install, single skills not collections, govulncheck, justified dependency list |
+| A malicious skill or dependency | Read every SKILL.md before install, single skills not collections, exact-pinned versions with a lockfile, `npm audit`, justified dependency list |
+| The single-threaded load generator falls behind and reports wrong latencies | Record its scheduling lag and event-loop delay in every result; reject runs where they are high; split it across processes if needed |
 
 ## 13. Open decisions
 
 | Decision | Default | Who decides |
 |---|---|---|
-| Language | Go | owner |
+| Language | **TypeScript on Node.js 24** (decided 2026-12-14) | owner |
 | Project name | `sluice` | owner |
-| Install Go and the short skill list | wait for OK | owner |
+| Skills | 7 installed in `.claude/skills/` (design interview, tests-first, debugging, teaching, handoff) | owner |
 | Spend | $0 | owner |
 | When to make the repo public | after M1 numbers exist | owner |
