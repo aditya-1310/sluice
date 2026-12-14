@@ -2,7 +2,7 @@
 
 Any session or model resuming this work reads this file first. Update it at the end of every step, then commit and push.
 
-Last updated: 2026-12-14 12:40 IST
+Last updated: 2026-12-14 14:30 IST
 
 ## Phase
 
@@ -33,13 +33,25 @@ Next: milestone M0 in PLAN.md (in progress on branch `m0-foundations`).
 - [x] Private GitHub repo created and first push
 - [x] One-shot resume scheduled in the planning session for 2026-12-14 05:53 IST
 
-## Next steps (in order)
+## Milestone M0 (branch `m0-foundations`)
 
-1. [x] Write `PLAN.md` in full. Done and pushed.
-2. [x] Build `docs/explainers/request-path.html`. Done: four scenarios, checked in Chrome with no console errors.
-3. [x] Append the WebSearch supplemental results and the X posts to the last30days raw file. Done.
-4. [x] Save a project memory pointing at this repo and this file. Done.
-5. [x] Final report delivered to the owner on 2026-12-14.
+Built and tested (53 tests pass on Windows and on Linux in WSL2):
+- [x] Node project: strict TypeScript, Biome, `npm run check`
+- [x] `mockllm`: scripted timing, fault injection, usage ledger, deterministic per request id
+- [x] `loadgen`: open loop, latency from intended send time, failure kinds, self-monitoring
+- [x] Report tool (summary and noise tables), environment capture in every result
+- [x] `bench/run-aa.sh`, ADR 0001, `docs/benchmarking.md`, study guide `docs/study/M0-measuring-instruments.md`
+- [x] Short end-to-end smoke run on Linux (results deliberately not kept)
+
+Still open before M0 is done:
+1. [ ] **Owner:** grant the GitHub login the `workflow` scope so the CI file can be pushed: `gh auth refresh -h github.com -s workflow`.
+       Until then the CI commit waits on the local branch `ci-workflow` (cherry-pick it onto the milestone branch afterwards).
+2. [ ] **Owner:** run the noise floor in WSL as described in `docs/benchmarking.md` and commit the result folder unchanged.
+3. [ ] Cross-check loadgen against an established tool on a non-streaming run. Needs the owner's OK to add `autocannon` as a dev dependency.
+4. [ ] Second-agent review findings addressed; pull request merged; tag `m0`.
+5. [ ] Animated explainer for M0 (open loop versus closed loop).
+
+Then: milestone M1 (honest v0 proxy and baseline).
 
 ## Open decisions (defaults apply unless the owner says otherwise)
 
