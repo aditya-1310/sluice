@@ -2,13 +2,13 @@
 
 Any session or model resuming this work reads this file first. Update it at the end of every step, then commit and push.
 
-Last updated: 2026-12-14 17:00 IST
+Last updated: 2026-12-14 17:45 IST
 
 ## Phase
 
-EXECUTION, milestone M0. No gateway code exists yet (M0 builds the measuring instruments).
+EXECUTION. M0 code is merged; the gateway itself does not exist yet (that starts in M1).
 
-Next: milestone M0 in PLAN.md (in progress on branch `m0-foundations`).
+Next: the owner's M0 runs above, then milestone M1 (honest v0 proxy and baseline) on a new branch.
 
 ## Agreements with the owner
 
@@ -33,9 +33,9 @@ Next: milestone M0 in PLAN.md (in progress on branch `m0-foundations`).
 - [x] Private GitHub repo created and first push
 - [x] One-shot resume scheduled in the planning session for 2026-12-14 05:53 IST
 
-## Milestone M0 (branch `m0-foundations`)
+## Milestone M0 (merged to `main` in pull request 1 on 2026-12-14)
 
-Built and tested (69 tests pass on Windows and on Linux in WSL2):
+Built and tested (70 tests pass on Windows and on Linux in WSL2):
 - [x] Node project: strict TypeScript, Biome, `npm run check`
 - [x] `mockllm`: scripted timing, fault injection, usage ledger, deterministic per request id
 - [x] `loadgen`: open loop, latency from intended send time, failure kinds, self-monitoring
@@ -45,16 +45,22 @@ Built and tested (69 tests pass on Windows and on Linux in WSL2):
 
 Review: a second agent reviewed the whole branch. Its findings (unreachable 413, error frames counted as success,
 first token counted on the role-only chunk, result files marking runs dirty, run script with no startup checks,
-zeros printed for runs with no successes) are fixed, each with a test. 69 tests pass on Windows and Linux.
+zeros printed for runs with no successes) are fixed, each with a test. 70 tests pass on Windows and Linux; CI is green.
 
 Cross-check: `bench/cross-check.sh` compares loadgen with autocannon one request at a time (ADR 0002 explains why
 not under load). The agent's trial run passed; those numbers were not kept.
 
+A second review covered everything written after the first one (the review fixes and the cross-check).
+It found nothing serious; four small issues were fixed before the merge.
+
 Still open before M0 is done:
 1. [ ] **Owner:** in a clean Linux copy, run `bench/run-aa.sh` for both A/A scenarios and `bench/cross-check.sh`
        (see `docs/benchmarking.md`), then commit the result folders unchanged.
-2. [ ] Pull request 1 merged (after the owner has looked at it); tag `m0`.
-3. [x] Animated explainer for M0: `docs/explainers/open-vs-closed-loop.html`.
+2. [ ] Tag `m0` once those results are in.
+
+Small follow-ups, not blocking:
+- CI warns that `actions/checkout@v4` and `actions/setup-node@v4` target a deprecated Node version; move to their current major versions.
+- ADR 0002 has an open question (why loadgen reads a few ms higher at p90 one-at-a-time) for the experiment log.
 
 Then: milestone M1 (honest v0 proxy and baseline).
 
