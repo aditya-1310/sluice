@@ -10,10 +10,10 @@ if (!values.config) {
 
 const config = loadConfig(values.config);
 // Standard output carries the access log, so everything else goes to standard error.
-for (const [name, upstream] of Object.entries(config.upstreams)) {
-  if (upstream.apiKeyEnv !== null && !process.env[upstream.apiKeyEnv]) {
+for (const target of [...config.upstreams.openai, ...config.upstreams.anthropic]) {
+  if (target.apiKeyEnv !== null && !process.env[target.apiKeyEnv]) {
     console.error(
-      `warning: ${upstream.apiKeyEnv} is not set; requests to ${name} will carry no provider key`,
+      `warning: ${target.apiKeyEnv} is not set; requests to ${target.name} will carry no provider key`,
     );
   }
 }

@@ -142,10 +142,11 @@ test("the ledger matches what the replies reported", async () => {
   assert.equal(mock.ledger.totals().requests, 0);
 });
 
-test("the same request id gets the same scripted reply", async () => {
+test("a request id gets the same scripted reply on every run", async () => {
   const mock = await mockWith({ ...fast, seed: 7, outputTokens: { min: 1, max: 200 } });
   const headers = { "x-request-id": "pair-123" };
   const first = await readJson(chat(mock, prompt, headers));
+  mock.reset();
   const second = await readJson(chat(mock, prompt, headers));
   const expected = scriptFor(mock.profile, "pair-123").outputTokens;
   assert.equal(first.usage.completion_tokens, expected);
@@ -259,4 +260,26 @@ test("a hang without streaming breaks the connection before any reply", async ()
   const entry = mock.ledger.entries()[0];
   assert.equal(entry?.truncated, true);
   assert.equal(entry?.completionTokens, 0);
+});
+
+test("a repeated request id is scripted as a new attempt, so a retry can succeed", async () => {
+  const mock = await mockWith({ ...fast, errorRate: 0.5, seed: 11 });
+  const id = Array.from({ length: 200 }, (_, i) => `retry-${i}`).find(
+    (candidate) =>
+      scriptFor(mock.profile, candidate).fault === "error" &&
+      scriptFor(mock.profile, `${candidate}#1`).fault === "none",
+  ) as string;
+  const headers = { "x-request-id": id };
+  assert.equal((await chat(mock, prompt, headers)).status, 503, "attempt 0 is scripted from the id itself");
+  assert.equal((await chat(mock, prompt, headers)).status, 200, "attempt 1 is scripted from id#1");
+  await fetch(`${mock.url}/_mock/reset`, { method: "POST" });
+  assert.equal((await chat(mock, prompt, headers)).status, 503, "a reset starts the count again");
+});
+
+test("requests without an id are not remembered", async () => {
+  const mock = await mockWith(fast);
+  for (let i = 0; i < 5; i++) await chat(mock, prompt);
+  assert.equal(mock.rememberedIds(), 0);
+  await chat(mock, prompt, { "x-request-id": "kept" });
+  assert.equal(mock.rememberedIds(), 1);
 });

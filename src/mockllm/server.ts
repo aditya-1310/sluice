@@ -10,6 +10,10 @@ export interface MockServer {
   url: string;
   profile: Profile;
   ledger: Ledger;
+  /** How many request ids the mock is remembering for attempt counting. */
+  rememberedIds(): number;
+  /** Empties the ledger and forgets which request ids have been seen. */
+  reset(): void;
   close(): Promise<void>;
 }
 
@@ -109,6 +113,12 @@ export async function startMockServer(
   const { port = 0, host = "127.0.0.1" } = listen;
   const ledger = new Ledger();
   let requestsWithoutId = 0;
+  /** How often each request id has arrived. A retry reuses its id and must not get the same fault again. */
+  const attemptsById = new Map<string, number>();
+  const reset = () => {
+    ledger.reset();
+    attemptsById.clear();
+  };
 
   async function chat(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const body = await readBody(req);
@@ -136,8 +146,14 @@ export async function startMockServer(
     }
 
     const idHeader = req.headers["x-request-id"];
-    const requestId = (Array.isArray(idHeader) ? idHeader[0] : idHeader) ?? `auto-${++requestsWithoutId}`;
-    const script = scriptFor(profile, requestId);
+    const givenId = Array.isArray(idHeader) ? idHeader[0] : idHeader;
+    const requestId = givenId ?? `auto-${++requestsWithoutId}`;
+    // Attempt 0 is scripted from the id itself, attempt n from "id#n". The first attempt is therefore
+    // the same as before retries existed, and a repeated run still behaves exactly the same.
+    // Generated ids can never repeat, so only ids the client sent are remembered.
+    const attempt = givenId === undefined ? 0 : (attemptsById.get(givenId) ?? 0);
+    if (givenId !== undefined) attemptsById.set(givenId, attempt + 1);
+    const script = scriptFor(profile, attempt === 0 ? requestId : `${requestId}#${attempt}`);
     const model = typeof request.model === "string" ? request.model : "mock-model";
 
     // Faults that happen before the provider does any work bill nothing.
@@ -254,7 +270,7 @@ export async function startMockServer(
         });
         return;
       case "/_mock/reset":
-        ledger.reset();
+        reset();
         res.writeHead(204).end();
         return;
       case "/healthz":
@@ -287,6 +303,8 @@ export async function startMockServer(
     url: `http://${host}:${address.port}`,
     profile,
     ledger,
+    reset,
+    rememberedIds: () => attemptsById.size,
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve());

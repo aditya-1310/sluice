@@ -8,12 +8,29 @@ test("an empty config gets working defaults", () => {
   assert.deepEqual(validateConfig({}), {
     listen: { host: "127.0.0.1", port: 8080 },
     upstreams: {
-      openai: { baseUrl: "https://api.openai.com", apiKeyEnv: "OPENAI_API_KEY" },
-      anthropic: { baseUrl: "https://api.anthropic.com", apiKeyEnv: "ANTHROPIC_API_KEY" },
+      openai: [{ name: "openai", baseUrl: "https://api.openai.com", apiKeyEnv: "OPENAI_API_KEY" }],
+      anthropic: [
+        { name: "anthropic", baseUrl: "https://api.anthropic.com", apiKeyEnv: "ANTHROPIC_API_KEY" },
+      ],
     },
     keys: [],
     maxBodyBytes: 10 * 1024 * 1024,
     accessLog: true,
+    maxConnections: 10_000,
+    maxSocketsPerUpstream: 512,
+    resilience: {
+      connectTimeoutMs: 5000,
+      firstByteTimeoutMs: 60_000,
+      idleTimeoutMs: 60_000,
+      maxAttempts: 3,
+      backoffBaseMs: 50,
+      maxRetryAfterMs: 2000,
+      retryBudgetRatio: 0.1,
+      retryBudgetMinPerSecond: 10,
+      retryBudgetMax: 100,
+      breakerFailureThreshold: 5,
+      breakerOpenMs: 10_000,
+    },
   });
 });
 
@@ -26,8 +43,10 @@ test("given values replace the defaults, one upstream at a time", () => {
     accessLog: false,
   });
   assert.deepEqual(config.listen, { host: "127.0.0.1", port: 9090 });
-  assert.deepEqual(config.upstreams.openai, { baseUrl: "http://127.0.0.1:9000", apiKeyEnv: null });
-  assert.equal(config.upstreams.anthropic.baseUrl, "https://api.anthropic.com");
+  assert.deepEqual(config.upstreams.openai, [
+    { name: "openai", baseUrl: "http://127.0.0.1:9000", apiKeyEnv: null },
+  ]);
+  assert.equal(config.upstreams.anthropic[0]?.baseUrl, "https://api.anthropic.com");
   assert.deepEqual(config.keys, [{ id: "bench", sha256: sha }]);
   assert.equal(config.maxBodyBytes, 1024);
   assert.equal(config.accessLog, false);
@@ -35,7 +54,7 @@ test("given values replace the defaults, one upstream at a time", () => {
 
 test("a trailing slash on a base URL is dropped", () => {
   const config = validateConfig({ upstreams: { openai: { baseUrl: "http://127.0.0.1:9000/proxy/" } } });
-  assert.equal(config.upstreams.openai.baseUrl, "http://127.0.0.1:9000/proxy");
+  assert.equal(config.upstreams.openai[0]?.baseUrl, "http://127.0.0.1:9000/proxy");
 });
 
 test("mistakes are reported by field", () => {
@@ -84,4 +103,43 @@ test("two ids cannot share one key", () => {
       }),
     /duplicate/,
   );
+});
+
+test("a surface can have a list of providers, tried in order", () => {
+  const config = validateConfig({
+    upstreams: {
+      openai: [
+        { name: "primary", baseUrl: "http://127.0.0.1:9000", apiKeyEnv: null },
+        { name: "backup", baseUrl: "http://127.0.0.1:9001", apiKeyEnv: "BACKUP_KEY" },
+      ],
+    },
+  });
+  assert.deepEqual(
+    config.upstreams.openai.map((t) => t.name),
+    ["primary", "backup"],
+  );
+  assert.equal(config.upstreams.openai[1]?.apiKeyEnv, "BACKUP_KEY");
+  assert.throws(() => validateConfig({ upstreams: { openai: [] } }), /at least one/);
+  assert.throws(
+    () =>
+      validateConfig({
+        upstreams: {
+          openai: [
+            { name: "x", baseUrl: "http://a" },
+            { name: "x", baseUrl: "http://b" },
+          ],
+        },
+      }),
+    /duplicate/,
+  );
+  assert.throws(() => validateConfig({ upstreams: { openai: [{ baseUrl: "http://a" }] } }), /name/);
+});
+
+test("resilience settings are checked", () => {
+  assert.equal(validateConfig({ resilience: { maxAttempts: 1 } }).resilience.maxAttempts, 1);
+  assert.throws(() => validateConfig({ resilience: { maxAttempts: 0 } }), /maxAttempts/);
+  assert.throws(() => validateConfig({ resilience: { firstByteTimeoutMs: -1 } }), /firstByteTimeoutMs/);
+  assert.throws(() => validateConfig({ resilience: { retryBudgetRatio: 2 } }), /retryBudgetRatio/);
+  assert.throws(() => validateConfig({ resilience: { retries: 3 } }), /retries/);
+  assert.throws(() => validateConfig({ maxSocketsPerUpstream: 0 }), /maxSocketsPerUpstream/);
 });
