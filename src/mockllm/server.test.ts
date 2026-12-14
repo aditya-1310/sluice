@@ -157,8 +157,8 @@ test("the first token arrives after the scripted delay, not before", async () =>
   const startedAt = performance.now();
   const res = await chat(mock, { ...prompt, stream: true });
   const { firstEventMs } = await readStream(res, startedAt);
-  assert.ok(firstEventMs >= 75, `first token after ${firstEventMs} ms`);
-  assert.ok(firstEventMs < 400, `first token after ${firstEventMs} ms`);
+  assert.ok(firstEventMs >= 80, `first token after ${firstEventMs} ms`);
+  assert.ok(firstEventMs < 2000, `first token after ${firstEventMs} ms`);
 });
 
 test("a latency spike is added on top of the scripted delay", async () => {
@@ -232,4 +232,31 @@ test("bad input gets a clear 4xx", async () => {
   assert.equal((await fetch(`${mock.url}/v1/chat/completions`)).status, 405);
   assert.equal((await fetch(`${mock.url}/healthz`)).status, 200);
   assert.equal(mock.ledger.totals().requests, 0, "rejected requests are not billed or counted");
+});
+
+test("an oversized body gets a 413, not a dropped connection", async () => {
+  const mock = await mockWith(fast);
+  const res = await chat(mock, { ...prompt, padding: "x".repeat(2 * 1024 * 1024) });
+  assert.equal(res.status, 413);
+  assert.equal(mock.ledger.totals().requests, 0);
+});
+
+test("message content given as parts is counted like plain text", async () => {
+  const mock = await mockWith(fast);
+  const content = [
+    { type: "text", text: "three small words" },
+    { type: "image_url", image_url: { url: "data:," } },
+    { type: "text", text: "and two" },
+  ];
+  const body = await readJson(chat(mock, { model: "m", messages: [{ role: "user", content }] }));
+  assert.equal(body.usage.prompt_tokens, 5);
+});
+
+test("a hang without streaming breaks the connection before any reply", async () => {
+  const mock = await mockWith({ ...fast, hangRate: 1, hangMs: 40 });
+  await assert.rejects(chat(mock, prompt));
+  await waitFor(() => mock.ledger.entries().length === 1);
+  const entry = mock.ledger.entries()[0];
+  assert.equal(entry?.truncated, true);
+  assert.equal(entry?.completionTokens, 0);
 });

@@ -82,3 +82,22 @@ test("noise table shows the run-to-run spread of each metric", () => {
   assert.match(table, /\| total p50 \| 20\.00 \| 18\.00 \| 22\.00 \| 20\.0% \|/);
   assert.match(table, /\| total p99 \| 33\.00 \| 30\.00 \| 36\.00 \| 18\.2% \|/);
 });
+
+test("a run with no successful requests shows n/a, never a zero latency", () => {
+  const down = {
+    ...fakeResult("down", 0, 0),
+    outcomes: { http_5xx: 1000 },
+    ttftUs: summarize([]),
+    totalUs: summarize([]),
+  };
+  const row = summaryTable([down]).trim().split("\n")[2] as string;
+  assert.match(row, /100\.00%/);
+  assert.match(row, /\| n\/a \| n\/a \| n\/a \| n\/a \|/);
+  assert.throws(() => noiseTable([down]), /no successful/);
+});
+
+test("noise table refuses runs from different commits", () => {
+  const a = fakeResult("aa", 20_000, 30_000);
+  const b = { ...a, env: { ...a.env, commit: "def5678" } };
+  assert.throws(() => noiseTable([a, b]), /same commit/);
+});

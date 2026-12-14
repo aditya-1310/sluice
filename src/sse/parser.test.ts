@@ -48,3 +48,7 @@ test("keeps a multi-byte character intact when a chunk boundary splits it", () =
     );
   }
 });
+
+test("a bare data line with no colon is an empty data value", () => {
+  assert.deepEqual(feedAll(["data\n\n"]), [""]);
+});

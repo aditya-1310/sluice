@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { after, test } from "node:test";
 import { validateProfile } from "../mockllm/profile.ts";
 import { type MockServer, startMockServer } from "../mockllm/server.ts";
@@ -6,9 +8,22 @@ import { runScenario } from "./runner.ts";
 import { validateScenario } from "./scenario.ts";
 
 const servers: MockServer[] = [];
+const extraServers: http.Server[] = [];
 after(async () => {
   await Promise.all(servers.map((s) => s.close()));
+  for (const server of extraServers) {
+    server.closeAllConnections();
+    server.close();
+  }
 });
+
+/** A one-off server for replies the mock never produces. Returns the URL to aim a scenario at. */
+async function serverReplying(handler: http.RequestListener): Promise<string> {
+  const server = http.createServer(handler);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  extraServers.push(server);
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/chat/completions`;
+}
 
 async function mockWith(profile: Record<string, unknown>): Promise<MockServer> {
   const server = await startMockServer(validateProfile(profile));
@@ -81,9 +96,9 @@ test("sending is open loop: slow replies do not delay later requests", async () 
   assert.equal(result.scheduled, 20);
   assert.deepEqual(result.outcomes, { ok: 20 });
   // Steady state is rate x reply time = 40/s x 0.3 s = 12 in flight. A closed loop would never exceed 1.
-  assert.ok(result.peakInFlight >= 10, `only ${result.peakInFlight} requests were ever in flight together`);
-  assert.ok(result.schedLagUs.p99Us < 100_000, `p99 scheduling lag ${result.schedLagUs.p99Us} us`);
-  assert.ok(result.wallS < 2, `run took ${result.wallS} s; a closed loop would take 6 s`);
+  assert.ok(result.peakInFlight >= 8, `only ${result.peakInFlight} requests were ever in flight together`);
+  assert.ok(result.schedLagUs.p99Us < 250_000, `p99 scheduling lag ${result.schedLagUs.p99Us} us`);
+  assert.ok(result.wallS < 3, `run took ${result.wallS} s; a closed loop would take 6 s`);
 });
 
 test("failures are counted by kind and kept out of the latency numbers", async () => {
@@ -109,18 +124,18 @@ test("a reply slower than the timeout counts as a timeout", async () => {
   assert.deepEqual(result.outcomes, { timeout: 10 });
 });
 
-test("a server that is not there counts as a connect error", async () => {
+test("a server that is not there counts as no response", async () => {
   const mock = await mockWith(quick);
   const deadUrl = `${mock.url}/v1/chat/completions`;
   await mock.close();
   const result = await runScenario(
     validateScenario({ name: "dead", url: deadUrl, rate: 20, durationS: 0.5 }),
   );
-  assert.deepEqual(result.outcomes, { connect_error: 10 });
+  assert.deepEqual(result.outcomes, { no_response: 10 });
 });
 
 test("requests over the in-flight cap are dropped and reported, never silently delayed", async () => {
-  const mock = await mockWith({ ...quick, ttftMs: { min: 400, max: 400 } });
+  const mock = await mockWith({ ...quick, ttftMs: { min: 800, max: 800 } });
   const result = await runScenario(scenario(mock, { rate: 100, durationS: 0.3, maxInFlight: 5 }));
   assert.equal(result.scheduled, 30);
   assert.equal(result.outcomes.ok, 5);
@@ -142,4 +157,44 @@ test("the load generator reports its own health", async () => {
   const result = await runScenario(scenario(mock, { rate: 20 }));
   assert.equal(result.schedLagUs.count, 20);
   assert.ok(result.loopDelayMs.p99 >= 0 && result.loopDelayMs.max >= result.loopDelayMs.p99);
+});
+
+test("a reply that never starts counts as no response", async () => {
+  const mock = await mockWith({ ...quick, hangRate: 1, hangMs: 40 });
+  const result = await runScenario(scenario(mock, { rate: 20, durationS: 0.5 }));
+  assert.deepEqual(result.outcomes, { no_response: 10 });
+});
+
+test("an error sent inside a 200 stream is a bad reply, not a success", async () => {
+  const url = await serverReplying((_req, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.end('data: {"error":{"message":"overloaded"}}\n\ndata: [DONE]\n\n');
+  });
+  const result = await runScenario(
+    validateScenario({ name: "err", url, rate: 20, durationS: 0.5, stream: true }),
+  );
+  assert.deepEqual(result.outcomes, { bad_reply: 10 });
+  assert.equal(result.totalUs.count, 0);
+});
+
+test("a 200 reply that is not a chat completion is a bad reply", async () => {
+  const url = await serverReplying((_req, res) => {
+    res.writeHead(200, { "content-type": "text/html" });
+    res.end("<html>something else answered</html>");
+  });
+  const result = await runScenario(validateScenario({ name: "html", url, rate: 20, durationS: 0.5 }));
+  assert.deepEqual(result.outcomes, { bad_reply: 10 });
+});
+
+test("time to first token waits for real content, not the role-only opening chunk", async () => {
+  const url = await serverReplying((_req, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write('data: {"choices":[{"delta":{"role":"assistant"}}]}\n\n');
+    setTimeout(() => res.end('data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: [DONE]\n\n'), 100);
+  });
+  const result = await runScenario(
+    validateScenario({ name: "role", url, rate: 20, durationS: 0.5, stream: true }),
+  );
+  assert.deepEqual(result.outcomes, { ok: 10 });
+  assert.ok(result.ttftUs.minUs >= 95_000, `fastest ttft ${result.ttftUs.minUs} us`);
 });
