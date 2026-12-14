@@ -10,6 +10,7 @@ import { captureEnv } from "../../src/envinfo/capture.ts";
 export interface SampleFile {
   node: string;
   commit: string;
+  dirty?: boolean;
   unit: string;
   cases: Record<string, number[]>;
 }
@@ -37,11 +38,24 @@ export function sampleOutput(unit: string) {
     save() {
       if (path === undefined) return;
       const env = captureEnv();
-      let file: SampleFile = { node: process.version, commit: env.commit, unit, cases: {} };
+      let file: SampleFile = {
+        node: process.version,
+        commit: env.commit,
+        dirty: env.dirty,
+        unit,
+        cases: {},
+      };
       if (append && existsSync(path)) {
         const previous = JSON.parse(readFileSync(path, "utf8")) as SampleFile;
-        if (previous.node !== file.node || previous.commit !== file.commit || previous.unit !== unit) {
-          console.error(`${path} holds runs of another Node version, commit or unit; not appending`);
+        if (
+          previous.node !== file.node ||
+          previous.commit !== file.commit ||
+          Boolean(previous.dirty) !== env.dirty ||
+          previous.unit !== unit
+        ) {
+          console.error(
+            `${path} holds runs of another Node version, commit, dirty state or unit; not appending`,
+          );
           process.exit(2);
         }
         file = previous;

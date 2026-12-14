@@ -85,3 +85,20 @@ test("a request refused by one limit does not use up the other", () => {
   limiter.settle("k", 100, 100);
   assert.equal(limiter.admit("k", 900).ok, true, "the refused request took no tokens");
 });
+
+test("one admission decision reads the clock at most once, however many buckets it checks", () => {
+  let reads = 0;
+  const now = () => ++reads * 10;
+  const limiter = new RateLimiter([{ id: "k", rpm: 1, tpm: 100 }], now);
+  reads = 0;
+  assert.equal(limiter.admit("k", 50).ok, true);
+  assert.equal(reads, 1);
+
+  reads = 0;
+  assert.equal(limiter.admit("k", 50).ok, false, "refused on rpm");
+  assert.equal(reads, 1);
+
+  reads = 0;
+  assert.equal(limiter.admitRequestOnly("k").ok, false);
+  assert.equal(reads, 1);
+});

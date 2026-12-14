@@ -37,7 +37,13 @@ if (command === "crosscheck" && files.length === 2) {
   }
 }
 if (command === "compare" && files.length === 2) {
-  type Samples = { node: string; commit?: string; unit: string; cases: Record<string, number[]> };
+  type Samples = {
+    node: string;
+    commit?: string;
+    dirty?: boolean;
+    unit: string;
+    cases: Record<string, number[]>;
+  };
   const before = readJson(files[0] as string) as Samples;
   const after = readJson(files[1] as string) as Samples;
   if (before.node !== after.node)
@@ -52,14 +58,22 @@ if (command === "compare" && files.length === 2) {
       const b = before.cases[name] as number[];
       const a = after.cases[name] as number[];
       const c = compareSamples(b, a);
-      const pct = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
+      const pct = (x: number) =>
+        Number.isFinite(x) ? `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%` : "n/a";
       const p = c.p < 0.001 ? "<0.001" : c.p.toFixed(3);
       return `| ${name} | ${b.length} / ${a.length} | ${c.beforeMedian.toFixed(2)} | ${c.afterMedian.toFixed(2)} | ${pct(c.relativeChange)} | ${c.low.toFixed(2)} to ${c.high.toFixed(2)} | ${p} | ${c.verdict} |`;
     });
+  if (rows.length === 0) {
+    console.error("no matching case names between the two sample files");
+    process.exit(2);
+  }
   const short = (commit: string | undefined) => (commit ?? "unknown").slice(0, 10);
+  const nodeLabel =
+    before.node === after.node ? `Node ${after.node}` : `Node ${before.node} -> ${after.node}`;
   console.log(
     [
-      `Before ${short(before.commit)}, after ${short(after.commit)}, Node ${after.node}. Medians in ${before.unit}.`,
+      `Before ${short(before.commit)}, after ${short(after.commit)}, ${nodeLabel}. Medians in ${before.unit}.`,
+      ...(before.dirty || after.dirty ? ["WARNING: at least one side had uncommitted code changes."] : []),
       "A change is claimed only when the Mann-Whitney p is below 0.05 and the change is at least 2%;",
       "the 95% bootstrap interval is a guide to its size.",
       "",
@@ -108,7 +122,8 @@ if (command === "overhead-samples" && files.length >= 3 && files.length % 2 === 
     runs.filter((_, i) => i % 2 === 1),
   );
   const first = runs[0] as Result;
-  const file = { node: first.env.nodeVersion, commit: first.env.commit, unit: "ms added", cases };
+  const dirty = runs.some((r) => r.env.dirty);
+  const file = { node: first.env.nodeVersion, commit: first.env.commit, dirty, unit: "ms added", cases };
   writeFileSync(out, `${JSON.stringify(file, null, 2)}\n`);
   process.exit(0);
 }
