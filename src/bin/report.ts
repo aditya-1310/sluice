@@ -1,15 +1,19 @@
 import { readFileSync } from "node:fs";
+import { loadConfig } from "../gateway/config.ts";
+import type { LedgerEntry } from "../gateway/ledger.ts";
 import type { Result } from "../loadgen/result.ts";
 import { chaosTable } from "../report/chaos.ts";
 import { type AutocannonResult, crossCheck } from "../report/crosscheck.ts";
 import { overheadTable } from "../report/overhead.ts";
 import { noiseTable, summaryTable } from "../report/report.ts";
+import { usageTable } from "../report/usage.ts";
 
 const usage = `usage:
   node src/bin/report.ts summary <result.json>...
   node src/bin/report.ts noise <result.json>...
   node src/bin/report.ts crosscheck <loadgen-result.json> <autocannon.json>
   node src/bin/report.ts overhead <direct-1.json> <gateway-1.json> [<direct-2.json> <gateway-2.json> ...]
+  node src/bin/report.ts usage <ledger.jsonl> <gateway-config.json>
   node src/bin/report.ts chaos <title> <label> <result.json> <provider-requests> [<label> <result.json> <provider-requests> ...]`;
 
 const [command, ...files] = process.argv.slice(2);
@@ -28,6 +32,14 @@ if (command === "crosscheck" && files.length === 2) {
     console.error(`cross-check not possible: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(2);
   }
+}
+if (command === "usage" && files.length === 2) {
+  const entries = readFileSync(files[0] as string, "utf8")
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line) as LedgerEntry);
+  console.log(usageTable(entries, loadConfig(files[1] as string).prices));
+  process.exit(0);
 }
 if (command === "chaos" && files.length >= 4 && (files.length - 1) % 3 === 0) {
   const [title, ...triples] = files as [string, ...string[]];
