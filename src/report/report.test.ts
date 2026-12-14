@@ -71,7 +71,11 @@ test("noise table refuses to mix different scenarios", () => {
 });
 
 test("noise table shows the run-to-run spread of each metric", () => {
-  const runs = [fakeResult("aa", 20_000, 30_000), fakeResult("aa", 22_000, 36_000), fakeResult("aa", 18_000, 33_000)];
+  const runs = [
+    fakeResult("aa", 20_000, 30_000),
+    fakeResult("aa", 22_000, 36_000),
+    fakeResult("aa", 18_000, 33_000),
+  ];
   const table = noiseTable(runs);
   assert.match(table, /3 runs/);
   assert.match(table, /\| total p50 \| 20\.00 \| 18\.00 \| 22\.00 \| 20\.0% \|/);
