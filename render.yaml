@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: sluice
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: SLUICE_CLIENT_KEY
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SLUICE_KEY_RPM
+        value: "60"
+      - key: SLUICE_KEY_TPM
+        value: "100000"

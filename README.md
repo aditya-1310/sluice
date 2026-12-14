@@ -319,6 +319,19 @@ Source: [micro/m5/pii.txt](results/micro/m5/pii.txt)
 Each change made for speed was measured before and after and written up, including the ones that did nothing
 or made things worse: [docs/experiments/](docs/experiments/README.md).
 
+## Deploying (Docker / Render)
+
+`Dockerfile` and `render.yaml` run `src/bin/sluice-env.ts` on `node:24-alpine` with zero external packages.
+Set `SLUICE_CLIENT_KEY` (or `SLUICE_CLIENT_KEY_SHA256`) and one or more provider keys (`GROQ_API_KEY`,
+`GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`); when multiple OpenAI-compatible keys are set they
+form a failover chain, and when none is set yet a local `mockllm` fallback answers requests until a key is
+added.
+
+```bash
+docker build -t sluice .
+docker run -p 8080:8080 -e SLUICE_CLIENT_KEY=change-me -e GROQ_API_KEY=... -e GEMINI_API_KEY=... sluice
+```
+
 ## Documents
 
 - [PLAN.md](PLAN.md): design, benchmark method and roadmap
