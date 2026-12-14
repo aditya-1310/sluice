@@ -16,6 +16,8 @@ test("an empty config gets working defaults", () => {
     keys: [],
     maxBodyBytes: 10 * 1024 * 1024,
     accessLog: true,
+    ledgerPath: null,
+    prices: {},
     maxConnections: 10_000,
     maxSocketsPerUpstream: 512,
     resilience: {
@@ -47,7 +49,7 @@ test("given values replace the defaults, one upstream at a time", () => {
     { name: "openai", baseUrl: "http://127.0.0.1:9000", apiKeyEnv: null },
   ]);
   assert.equal(config.upstreams.anthropic[0]?.baseUrl, "https://api.anthropic.com");
-  assert.deepEqual(config.keys, [{ id: "bench", sha256: sha }]);
+  assert.deepEqual(config.keys, [{ id: "bench", sha256: sha, rpm: null, tpm: null }]);
   assert.equal(config.maxBodyBytes, 1024);
   assert.equal(config.accessLog, false);
 });
@@ -82,7 +84,7 @@ test("a key entry must be an id and a SHA-256, never the key itself", () => {
     /duplicate/,
   );
   assert.deepEqual(validateConfig({ keys: [{ id: "a", sha256: sha.toUpperCase() }] }).keys, [
-    { id: "a", sha256: sha },
+    { id: "a", sha256: sha, rpm: null, tpm: null },
   ]);
 });
 
@@ -142,4 +144,21 @@ test("resilience settings are checked", () => {
   assert.throws(() => validateConfig({ resilience: { retryBudgetRatio: 2 } }), /retryBudgetRatio/);
   assert.throws(() => validateConfig({ resilience: { retries: 3 } }), /retries/);
   assert.throws(() => validateConfig({ maxSocketsPerUpstream: 0 }), /maxSocketsPerUpstream/);
+});
+
+test("keys may carry rate limits; prices and the ledger path are checked", () => {
+  const config = validateConfig({
+    keys: [{ id: "a", sha256: sha, rpm: 60, tpm: 100_000 }],
+    ledgerPath: "usage.jsonl",
+    prices: { "model-x": { input: 2.5, output: 10, cachedInput: 0.25 } },
+  });
+  assert.deepEqual(config.keys[0], { id: "a", sha256: sha, rpm: 60, tpm: 100_000 });
+  assert.equal(config.ledgerPath, "usage.jsonl");
+  assert.deepEqual(config.prices["model-x"], { input: 2.5, output: 10, cachedInput: 0.25 });
+  assert.throws(() => validateConfig({ keys: [{ id: "a", sha256: sha, rpm: 0 }] }), /rpm/);
+  assert.throws(() => validateConfig({ keys: [{ id: "a", sha256: sha, tpm: 1.5 }] }), /tpm/);
+  assert.throws(() => validateConfig({ prices: { m: { input: -1, output: 1 } } }), /input/);
+  assert.throws(() => validateConfig({ prices: { m: { input: 1 } } }), /output/);
+  assert.throws(() => validateConfig({ prices: { m: { input: 1, output: 1, discount: 2 } } }), /discount/);
+  assert.throws(() => validateConfig({ ledgerPath: "" }), /ledgerPath/);
 });

@@ -4,6 +4,9 @@ import { KeyStore } from "./auth.ts";
 import type { GatewayConfig, UpstreamName } from "./config.ts";
 import { sendError } from "./errors.ts";
 import { Forwarder, type RequestState } from "./forward.ts";
+import { type LedgerEntry, LedgerWriter } from "./ledger.ts";
+import { RateLimiter } from "./limiter.ts";
+import { estimateTokens, inspectRequest } from "./usage.ts";
 
 export interface Gateway {
   /** Base URL, for example http://127.0.0.1:8080 */
@@ -63,6 +66,8 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
   const log = options.log ?? ((line: string) => void process.stdout.write(`${line}\n`));
   const keys = new KeyStore(config.keys);
   const forwarder = new Forwarder(config, env);
+  const limiter = new RateLimiter(config.keys);
+  const ledger = config.ledgerPath === null ? undefined : new LedgerWriter(config.ledgerPath);
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     let url: URL | undefined;
@@ -79,7 +84,15 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
     const startedAt = performance.now();
     const route = url === undefined ? undefined : ROUTES[url.pathname];
     const surface = route?.upstream ?? "openai";
-    const state: RequestState = { keyId: undefined, attempts: 0, target: undefined, error: undefined };
+    const state: RequestState = {
+      keyId: undefined,
+      attempts: 0,
+      target: undefined,
+      error: undefined,
+      firstTarget: undefined,
+      relayedStatus: undefined,
+      usage: undefined,
+    };
     if (config.accessLog) {
       res.on("close", () => {
         log(
@@ -134,6 +147,53 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
       tooLarge();
       return;
     }
+
+    // The client may have left during the upload; then nothing is admitted, so nothing needs settling.
+    if (res.destroyed) return;
+    const { model, maxOutputTokens } = inspectRequest(body);
+    const estimate = estimateTokens(body, maxOutputTokens);
+    const keyId = state.keyId;
+    const admission = limiter.admit(keyId, estimate);
+    if (!admission.ok) {
+      sendError(res, surface, "rate_limit_exceeded", `this key is over its ${admission.limit} limit`, {
+        "retry-after": String(Math.max(1, Math.ceil(admission.retryAfterMs / 1000))),
+      });
+      return;
+    }
+
+    res.on("close", () => {
+      const relayedOk =
+        state.relayedStatus !== undefined && state.relayedStatus >= 200 && state.relayedStatus < 300;
+      const source: LedgerEntry["source"] = state.usage ? "provider" : relayedOk ? "estimate" : "none";
+      const usage =
+        state.usage ??
+        (source === "estimate"
+          ? {
+              inputTokens: estimate - maxOutputTokens,
+              cachedInputTokens: 0,
+              cacheWriteTokens: 0,
+              outputTokens: maxOutputTokens,
+            }
+          : { inputTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens: 0 });
+      // The estimate taken at admission is replaced by what was really used. With no reported
+      // usage the estimate stands; with no successful reply nothing was used.
+      const used = usage.inputTokens + usage.cachedInputTokens + usage.cacheWriteTokens + usage.outputTokens;
+      limiter.settle(keyId, estimate, used);
+      if (ledger === undefined || state.attempts === 0) return;
+      const requestId = req.headers["x-request-id"];
+      ledger.record({
+        time: new Date().toISOString(),
+        key: keyId,
+        requestId: typeof requestId === "string" ? requestId : null,
+        target: state.target ?? null,
+        model,
+        status: res.headersSent ? res.statusCode : 0,
+        source,
+        ...usage,
+        attempts: state.attempts,
+        fallback: state.firstTarget !== undefined && state.target !== state.firstTarget,
+      });
+    });
     await forwarder.forward(req, res, state, route.upstream, url, body);
   }
 
@@ -157,6 +217,6 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
         server.close(() => resolve());
         server.closeAllConnections();
         forwarder.close();
-      }),
+      }).then(() => ledger?.close()),
   };
 }

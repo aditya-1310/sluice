@@ -85,6 +85,27 @@ Takes about seven minutes and writes `results/m2/<time>-chaos/` with every run, 
 per setting, and two tables. The last column, provider requests per client request, is the extra load the
 settings put on providers.
 
+## Usage and cost
+
+With `ledgerPath` set, the gateway appends one line per forwarded request. To total it per key:
+
+```bash
+node src/bin/report.ts usage usage.jsonl sluice.json
+```
+
+Costs come from `prices` in the config and are exact to the micro-dollar however many requests are summed.
+The test suite checks the ledger against the fake provider's own count under injected errors, rate limits and
+hangs (`src/gateway/limits-ledger.test.ts`, "billing check").
+
+## Limiter micro-benchmark
+
+```bash
+node bench/micro/limiter.ts
+```
+
+Time per request spent in the rate limiter alone, with 1, 1,000 and 100,000 keys. Run it on the same machine
+before and after a change; the absolute numbers mean little across machines.
+
 ## Checking a run before trusting it
 
 Every result file reports on the load generator itself. Throw the run away if:

@@ -30,7 +30,7 @@ function presentedKey(headers: IncomingHttpHeaders): string | undefined {
 export class KeyStore {
   readonly #idByHash = new Map<string, { id: string; digest: Buffer }>();
 
-  constructor(keys: readonly KeyConfig[]) {
+  constructor(keys: readonly Pick<KeyConfig, "id" | "sha256">[]) {
     for (const { id, sha256 } of keys) this.#idByHash.set(sha256, { id, digest: Buffer.from(sha256, "hex") });
   }
 

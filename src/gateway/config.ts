@@ -17,6 +17,18 @@ export interface UpstreamTarget {
 export interface KeyConfig {
   id: string;
   sha256: string;
+  /** Requests per minute, or null for no limit. */
+  rpm: number | null;
+  /** Tokens per minute, or null for no limit. */
+  tpm: number | null;
+}
+
+/** Dollars per million tokens. Cache prices default to the input price. */
+export interface ModelPrice {
+  input: number;
+  output: number;
+  cachedInput?: number;
+  cacheWrite?: number;
 }
 
 /** See docs/adr/0004-resilience.md for what each setting is for. */
@@ -64,6 +76,10 @@ export interface GatewayConfig {
   /** Connections the gateway opens to any one provider at once. Further requests wait their turn. */
   maxSocketsPerUpstream: number;
   resilience: ResilienceConfig;
+  /** Where the usage ledger is appended, or null for no ledger. */
+  ledgerPath: string | null;
+  /** Prices by model name, used when reporting costs from the ledger. */
+  prices: Record<string, ModelPrice>;
 }
 
 const defaultUpstreams: Record<UpstreamName, Omit<UpstreamTarget, "name">> = {
@@ -121,6 +137,29 @@ function checkSurface(raw: unknown, surface: UpstreamName): UpstreamTarget[] {
   return raw.map((entry, i) => checkTarget(entry, surface, `upstreams.${surface}[${i}]`));
 }
 
+function checkPrices(raw: unknown): Record<string, ModelPrice> {
+  const input = asObject(raw, "prices");
+  const prices: Record<string, ModelPrice> = {};
+  for (const [model, value] of Object.entries(input)) {
+    requireThat(model !== "__proto__", "prices", "cannot have a model named __proto__");
+    const price = asObject(value, `prices.${model}`);
+    rejectUnknownKeys(price, ["input", "output", "cachedInput", "cacheWrite"], `prices.${model}`);
+    const checked: Record<string, number> = {};
+    for (const field of ["input", "output", "cachedInput", "cacheWrite"] as const) {
+      const amount = price[field];
+      if (amount === undefined && (field === "cachedInput" || field === "cacheWrite")) continue;
+      requireThat(
+        isNumber(amount) && amount >= 0,
+        `prices.${model}.${field}`,
+        "must be dollars per million tokens, 0 or more",
+      );
+      checked[field] = amount;
+    }
+    prices[model] = checked as unknown as ModelPrice;
+  }
+  return prices;
+}
+
 function checkResilience(raw: unknown): ResilienceConfig {
   const input = asObject(raw, "resilience");
   rejectUnknownKeys(input, Object.keys(defaultResilience), "resilience");
@@ -162,8 +201,18 @@ function checkKeys(raw: unknown): KeyConfig[] {
   return raw.map((entry, i) => {
     const key = asObject(entry, `keys[${i}]`);
     // An unknown field here is most likely someone pasting the key itself next to its hash.
-    rejectUnknownKeys(key, ["id", "sha256"], `keys[${i}]`);
-    const { id, sha256 } = key;
+    rejectUnknownKeys(key, ["id", "sha256", "rpm", "tpm"], `keys[${i}]`);
+    const { id, sha256, rpm = null, tpm = null } = key;
+    for (const [field, value] of [
+      ["rpm", rpm],
+      ["tpm", tpm],
+    ] as const) {
+      requireThat(
+        value === null || (isInteger(value) && value >= 1),
+        `keys[${i}].${field}`,
+        "must be a whole number, 1 or more, or null for no limit",
+      );
+    }
     requireThat(typeof id === "string" && id !== "", `keys[${i}].id`, "must be a non-empty string");
     requireThat(
       typeof sha256 === "string" && /^[0-9a-fA-F]{64}$/.test(sha256),
@@ -175,7 +224,7 @@ function checkKeys(raw: unknown): KeyConfig[] {
     const hash = sha256.toLowerCase();
     requireThat(!hashes.has(hash), `keys[${i}].sha256`, "is a duplicate: two ids cannot share one key");
     hashes.add(hash);
-    return { id, sha256: hash };
+    return { id, sha256: hash, rpm: rpm as number | null, tpm: tpm as number | null };
   });
 }
 
@@ -193,6 +242,8 @@ export function validateConfig(raw: unknown): GatewayConfig {
       "maxConnections",
       "maxSocketsPerUpstream",
       "resilience",
+      "ledgerPath",
+      "prices",
     ],
     "config",
   );
@@ -249,7 +300,18 @@ export function validateConfig(raw: unknown): GatewayConfig {
     maxConnections,
     maxSocketsPerUpstream,
     resilience: checkResilience(input.resilience ?? {}),
+    ledgerPath: checkLedgerPath(input.ledgerPath ?? null),
+    prices: checkPrices(input.prices ?? {}),
   };
+}
+
+function checkLedgerPath(raw: unknown): string | null {
+  requireThat(
+    raw === null || (typeof raw === "string" && raw !== ""),
+    "ledgerPath",
+    "must be a file path, or null",
+  );
+  return raw;
 }
 
 export function loadConfig(path: string): GatewayConfig {

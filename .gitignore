@@ -38,3 +38,4 @@ node_modules/
 *.cpuprofile
 *.heapprofile
 sluice.json
+usage.jsonl

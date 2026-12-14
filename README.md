@@ -2,10 +2,11 @@
 
 An LLM gateway built to be measured. Working name.
 
-**Status: milestone M2.** The gateway checks a client key, swaps in the provider key, forwards the request
-byte for byte and streams the reply back unchanged. It survives misbehaving providers: three separate timeouts,
-retries limited by a shared budget, fallback to further providers, and a circuit breaker per provider, all
-only up to the first byte of a reply. It has no rate limits, cost tracking or caching yet.
+**Status: milestone M3.** The gateway checks a client key, swaps in the provider key, forwards the request
+byte for byte and streams the reply back unchanged. It survives misbehaving providers (timeouts, budgeted
+retries, fallback, circuit breakers, all only before the first byte of a reply). Each key can have request and
+token limits, and every forwarded request is written to an append-only usage ledger with the token counts the
+provider reported, which `node src/bin/report.ts usage` turns into per-key costs. Caching is not built yet.
 The measuring instruments around it are a fake LLM provider with scripted timing and fault injection and an
 open-loop load generator. There are no published numbers yet; every number that appears here later will be
 generated from a committed result file by the benchmark harness.

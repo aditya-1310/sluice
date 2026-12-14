@@ -81,11 +81,13 @@ export interface Rig {
 export async function gatewayFor(
   config: Record<string, unknown>,
   env: Record<string, string> = {},
+  /** Extra fields for the test key's config entry, such as rate limits. */
+  keyExtras: Record<string, unknown> = {},
 ): Promise<Rig> {
   const { key, sha256 } = generateKey();
   const logs: string[] = [];
   const gateway = await startGateway(
-    validateConfig({ listen: { port: 0 }, keys: [{ id: "tester", sha256 }], ...config }),
+    validateConfig({ listen: { port: 0 }, keys: [{ id: "tester", sha256, ...keyExtras }], ...config }),
     { env, log: (line) => logs.push(line) },
   );
   onCleanup(() => gateway.close());
