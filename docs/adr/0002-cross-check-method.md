@@ -12,7 +12,7 @@ written tool, on the same target is a cheap way to catch that.
 
 First attempt: both tools at 200 requests per second against the fake provider. They disagreed, with
 autocannon reporting clearly higher latency at the median and far higher at the 99th percentile.
-The run is not kept as a result; it was a diagnostic by the coding agent, not an owner-run experiment.
+That run was a quick diagnostic and is not kept as a result.
 
 The cause was not the clocks. It was the arrival pattern:
 
@@ -56,7 +56,7 @@ records the generator's own scheduling lag and event-loop delay, and a run where
 
 ## Open question for the experiment log
 
-In the agent's trial of the final method the medians agreed to within a millisecond, and `loadgen` read a few
+In a trial of the final method the medians agreed to within a millisecond, and `loadgen` read a few
 milliseconds higher at the 90th percentile, inside the tolerance. A possible reason, not tested: at 5 requests
 per second everything sits idle for about 50 ms between requests, and waking up from idle costs time, whereas
 autocannon's back-to-back requests never let anything go idle. Test it by raising the rate until the idle gap

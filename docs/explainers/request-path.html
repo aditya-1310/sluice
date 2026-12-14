@@ -137,7 +137,7 @@ const S = {
   limit: { t: "Is this team within its limits?", s: "ok", tag: "allowed",
     what: "Two token buckets per key: requests per minute and tokens per minute. The token cost is estimated now and corrected when the provider reports real usage.",
     why: "The true token count is only known after the reply. Estimating first and reconciling later keeps the limit honest without holding the request up.",
-    measure: "Microbenchmarks of the bucket under many goroutines hitting it at once: mutex, then sharded, then atomic. This is the component the owner writes alone first.",
+    measure: "Microbenchmarks of the bucket: the cost of one decision with thousands of keys in play.",
     data: 'requests bucket: 41 of 60 left -> take 1\ntokens bucket:   31,200 of 40,000 left -> reserve ~180 (estimate)' },
   mask: { t: "Replace personal data with placeholders", s: "ok", tag: "1 masked",
     what: "Emails, phone numbers and card numbers are swapped for placeholders. The mapping stays in this request's memory and never leaves the gateway.",

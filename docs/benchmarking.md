@@ -12,7 +12,7 @@ Work from a clean copy inside the Linux filesystem, not from `/mnt/d`. It is fas
 the result file records an exact commit with no uncommitted changes:
 
 ```bash
-git clone /mnt/d/handshake_Project/sluice ~/sluice-bench
+git clone /mnt/c/path/to/sluice ~/sluice-bench   # wherever the Windows checkout lives
 cd ~/sluice-bench && git checkout <commit or tag to measure>
 ```
 

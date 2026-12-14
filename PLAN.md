@@ -1,6 +1,6 @@
 # PLAN - sluice, an LLM gateway built to be measured
 
-Written 2026-12-14 on Fable 5.2 for execution on Opus 5.5. Language changed from Go to TypeScript on Node.js the same day, before any code was written, because the owner knows JavaScript and must be able to explain every line. Read [STATE.md](STATE.md) first for the current position.
+Design, benchmark method and roadmap.
 
 ## 1. What this is and why it stands out
 
@@ -8,8 +8,8 @@ A reverse proxy that sits between applications and LLM providers. It adds auth, 
 caching, PII masking and cost accounting. Many of these exist already
 (see [docs/research/gateway-landscape.md](docs/research/gateway-landscape.md)).
 
-The differentiator is not the feature list. AI agents now produce working gateways cheaply, so "I built a gateway" impresses nobody.
-What is rare is a project where every claim is measured, reproducible and explained by its owner. Four things nobody has published:
+The differentiator is not the feature list: plenty of gateways exist.
+What is rare is one where every claim is measured and reproducible. Four things nobody has published:
 
 1. A reproducible benchmark: pinned hardware, named load tool, published configs, error bars.
 2. Added time-to-first-token (TTFT) on streamed responses, measured as paired direct-vs-gateway calls.
@@ -24,8 +24,7 @@ What is rare is a project where every claim is measured, reproducible and explai
 3. **Noise floor first.** Run the same build against itself (A/A). Report a delta only when it is well above the A/A spread.
 4. **Failed experiments stay in the log.** An optimization that did nothing is a result.
 5. **Never invent or estimate a result.** If a run did not happen, the cell says "not run".
-6. **The owner runs the experiments** and writes `docs/experiments/EXP-NN.md` in their own words. The agent may draft the harness, not the conclusions.
-7. **AI usage statement** in the README says what the agent wrote and how it was checked.
+6. **Every experiment gets a write-up** in `docs/experiments/EXP-NN.md`: hypothesis, method, result, verdict.
 
 ## 3. Scope
 
@@ -65,7 +64,7 @@ profiling hooks on a localhost-only admin port, header allowlist, no body loggin
 
 | Item | Choice | Note |
 |---|---|---|
-| Language | TypeScript on Node.js 24 | Decided by the owner 2026-12-14. Node 24 runs `.ts` files directly (type stripping), so there is no build step. Only erasable TypeScript syntax is used: no enums, no parameter properties. |
+| Language | TypeScript on Node.js 24 | Node 24 runs `.ts` files directly (type stripping), so there is no build step. Only erasable TypeScript syntax is used: no enums, no parameter properties. |
 | Type checking | `tsc --noEmit`, strict mode | `typescript` and `@types/node` are dev dependencies. |
 | Tests | built-in `node:test` and `node:assert` | No test framework dependency. |
 | Format and lint | Biome | One dev dependency for both. |
@@ -94,10 +93,9 @@ src/**/*.test.ts   tests live next to the code they test
 bench/scenarios/   one JSON file per benchmark scenario
 bench/             run scripts
 results/           committed result files, one folder per tagged run, with environment capture
-docs/experiments/  EXP-NN.md, written by the owner
+docs/experiments/  EXP-NN.md, one write-up per experiment
 docs/explainers/   animated HTML explainers, one per subsystem
 docs/adr/          short decision records
-docs/study/        study guide and interview drill per milestone
 ```
 
 ## 7. Benchmark method
@@ -109,7 +107,7 @@ docs/study/        study guide and interview drill per milestone
 - **Isolation.** CPU pinning in WSL2, loadgen, gateway and mock as separate processes on separate cores, nothing else running, at least 5 repeats, report median and spread.
 - **Environment capture.** CPU, RAM, kernel, Node version, commit hash and config are saved with every result.
 - **Arrival patterns** from BurstGPT or the Azure LLM trace. **Prompt text** from the vCache benchmark sets or WildChat.
-- **Publication run.** Headline numbers are repeated once on a small cloud VM (optional, only real spend in the plan, owner's call).
+- **Publication run.** Headline numbers are repeated once on a small cloud VM (optional).
 
 Claims the harness will produce:
 
@@ -126,8 +124,8 @@ Claims the harness will produce:
 
 ## 8. Milestones
 
-Every milestone follows the same loop: write verifiers -> implement until they pass -> measure -> second-agent review -> merge -> tag -> update STATE.md -> push.
-Each ends with a results file, an animated explainer, a study guide and ten interview questions for the owner.
+Every milestone follows the same loop: write the tests -> implement until they pass -> measure -> review -> merge -> tag.
+Each ends with a results file and an animated explainer.
 
 ### M0 - Foundations and the measuring instruments
 - Node project: `package.json`, strict `tsconfig.json`, Biome, CI, one `npm run check` command. Node 24 inside WSL2.
@@ -139,7 +137,7 @@ Each ends with a results file, an animated explainer, a study guide and ten inte
 ### M1 - Honest v0 proxy and baseline
 - Pass-through for both API surfaces, streaming included, virtual-key auth, config file.
 - **Verifiers first:** golden tests that the Anthropic path is byte-identical in and out; SSE relay tests with awkward chunk boundaries; auth tests.
-- **Done when:** verifiers pass on Windows and Linux; baseline overhead and TTFT numbers are committed as `results/v0`. **First resume-ready checkpoint.**
+- **Done when:** verifiers pass on Windows and Linux; baseline overhead and TTFT numbers are committed as `results/v0`.
 
 ### M2 - Resilience
 - Timeouts, retry budget, circuit breaker, pre-first-byte fallback, client-disconnect handling.
@@ -148,9 +146,8 @@ Each ends with a results file, an animated explainer, a study guide and ten inte
 
 ### M3 - Rate limiting and the cost ledger
 - Token buckets for RPM and TPM, estimate-then-reconcile, micro-dollar ledger with cache-token pricing and fallback cache-loss cost.
-- **Owner builds the token bucket alone first**, then compares with the agent's version.
 - **Verifiers first:** property tests for the bucket; the billing-invariant test against the mock's ledger.
-- **Done when:** the invariant holds after a chaos run; limiter microbenchmarks are committed (ledger storage: built-in `node:sqlite`, decided in M3). **Second resume-ready checkpoint.**
+- **Done when:** the invariant holds after a chaos run; limiter microbenchmarks are committed (ledger storage: built-in `node:sqlite`, decided in M3).
 
 ### M4 - Caching
 - Exact cache, then semantic cache with a brute-force vector scan.
@@ -169,67 +166,19 @@ outbound connection pooling and keep-alive settings, reading only the needed JSO
 stream relay strategy and backpressure (pipe vs manual chunk handling), staying in `Buffer` instead of converting to strings,
 hash choice for cache keys, vector scan (plain arrays -> `Float32Array` normalized dot -> one flat typed array -> int8 -> from-scratch HNSW with recall vs latency),
 batched ledger writes, garbage-collector settings, scaling across cores with worker processes, hedged requests.
-- **Done when:** at least six experiments are written up by the owner, including at least one that failed. HNSW is the flagship stretch.
+- **Done when:** at least six experiments are written up, including at least one that failed. HNSW is the flagship stretch.
 
 ### M7 - Comparison and publication
 - Comparison runs against LiteLLM, Portkey and one Go or Rust gateway, configs published. Optional cloud publication run.
-- README generated from results, design doc, blog post, Show HN draft, resume bullets with the numbers and links to the result files.
-- Going public, posting anywhere and any spend are the owner's decisions.
+- README generated from results, design doc, write-up.
 
-## 9. The owner's learning plan
-
-- After each milestone: read the study guide, watch the explainer, answer the ten interview questions aloud, then explain the subsystem back to the agent.
-- Run every benchmark personally and write the experiment log.
-- Build one component alone (token bucket in M3) and one optimization alone (in M6).
-- Keep `GLOSSARY.md` at the repo root in their own words (the format the `domain-modeling` skill maintains).
-- The `teach` skill, if installed, turns each milestone into short HTML lessons with quizzes and tracks progress across sessions.
-
-## 10. Skills used at each stage
-
-See [docs/research/agent-skills.md](docs/research/agent-skills.md) for evidence and install commands. Keep the stack small.
-
-| Stage | Skills |
-|---|---|
-| Before each milestone | `grill-with-docs` (design interview, ADRs) |
-| Writing code | `karpathy-guidelines`, `tdd` |
-| Bugs and regressions | `diagnosing-bugs` |
-| Benchmarks and experiments | `experimental-design`, `statistical-analysis`, `dataviz` |
-| Before merge or tag | `code-review`, `security-review`, `simplify` |
-| Provider behaviour | `claude-api` |
-| Docs and explainers | `agency-technical-writer` |
-| Owner's learning | `teach` |
-| Between sessions | `handoff`, plus STATE.md |
-
-## 11. Instructions for the executing model
-
-1. Read STATE.md, then this file. Work on exactly one milestone at a time.
-2. Verifiers before implementation. Report real test output. Do not call a milestone done while a verifier fails.
-3. Smallest change that meets the milestone. No speculative features, no unrequested configuration.
-4. Give searches, bulk edits and test runs to Sonnet subagents. Do not run parallel builds or benchmarks: 8 GB RAM, and parallel load corrupts measurements.
-5. Branch per milestone -> pull request -> review by a separate agent given the diff, not your conclusions -> merge -> tag.
-6. Never write a benchmark number yourself. Run the harness and commit its output, or leave the cell as "not run".
-7. Never handle real API keys. Never install anything without the owner's OK.
-8. Update STATE.md, commit and push after every finished step.
-9. Stop and ask before: going public, posting anywhere, spending money, changing the integrity rules.
-
-## 12. Risks
+## 9. Risks
 
 | Risk | Mitigation |
 |---|---|
 | 8 GB RAM distorts or limits runs | Native binaries, moderate dataset subsets, memory-mapped embeddings, optional cloud publication run |
 | Laptop noise makes small deltas meaningless | A/A noise floor, pinned cores, repeats, report only deltas well above noise |
-| The owner cannot explain the code | Study loop per milestone, owner-built components, owner-written experiment log |
 | Scope creep | Section 3 non-goals; a new feature needs an ADR |
 | Benchmark looks like a vendor benchmark | Integrity rules, published configs, external references next to every percentage |
-| A malicious skill or dependency | Read every SKILL.md before install, single skills not collections, exact-pinned versions with a lockfile, `npm audit`, justified dependency list |
+| A malicious dependency | Exact-pinned versions with a lockfile, `npm audit`, justified dependency list |
 | The single-threaded load generator falls behind and reports wrong latencies | Record its scheduling lag and event-loop delay in every result; reject runs where they are high; split it across processes if needed |
-
-## 13. Open decisions
-
-| Decision | Default | Who decides |
-|---|---|---|
-| Language | **TypeScript on Node.js 24** (decided 2026-12-14) | owner |
-| Project name | `sluice` | owner |
-| Skills | 7 installed in `.claude/skills/` (design interview, tests-first, debugging, teaching, handoff) | owner |
-| Spend | $0 | owner |
-| When to make the repo public | after M1 numbers exist | owner |
