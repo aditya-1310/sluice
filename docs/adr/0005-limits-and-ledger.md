@@ -22,6 +22,9 @@ record must agree with what the provider itself counted; that agreement is teste
    A request is let through while the token bucket is not in debt, even if its estimate is larger than what
    is left. The bucket may then go below zero and later requests wait until it has refilled. Requiring the
    whole estimate up front was rejected: a request larger than a minute's allowance could never pass.
+   Two limits of this approach, accepted for now: many requests sent at the same moment are all admitted while
+   the bucket is still above zero, and a reply that reports no usage (an OpenAI stream without
+   `include_usage`) is only charged its estimate, so a client that sends no `max_tokens` is undercharged.
 
 4. **Reading usage without touching the reply.** The reply is still relayed byte for byte. A copy of the bytes
    goes to a small reader that finds the usage numbers:
@@ -34,6 +37,10 @@ record must agree with what the provider itself counted; that agreement is teste
      `usage.cache_creation_input_tokens`.
    - Anthropic style, stream: `message_start` carries the input side, `message_delta` the final output count.
    A whole reply is only read if it is at most 4 MiB.
+   The gateway does not pass on the client's `accept-encoding`, so providers answer uncompressed and the counts
+   can be read. If a provider compresses anyway, its reply is relayed as it is and recorded as an estimate.
+   For an Anthropic stream the output count is only trusted from `message_delta`; the count in `message_start` is
+   a placeholder.
 
 5. **Every ledger entry says where its numbers came from:** `provider` when the reply reported usage, `estimate`
    when it did not (a stream without a usage chunk, or a reply that broke off). Estimates are never presented
@@ -44,7 +51,9 @@ record must agree with what the provider itself counted; that agreement is teste
    provider than the first one tried (a failover usually loses the first provider's prompt cache, so the input
    is paid in full again). Lines are written in batches once a second, never on the request path. A database
    was not needed: nothing queries the ledger while the gateway runs, and an append-only file is the easiest
-   record to audit. The file is opened when the gateway starts, so a path that cannot be written stops it
+   record to audit. A failed write is reported and retried with the next batch; it never stops the gateway.
+   While writes keep failing, up to 100 000 lines are held in memory, then the oldest are dropped and counted.
+   The file is opened when the gateway starts, so a path that cannot be written stops it
    at once instead of failing quietly after requests have already been served.
 
 7. **Costs are worked out when reading the ledger, not stored in it.** Prices change; token counts do not. The
