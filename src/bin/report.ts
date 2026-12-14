@@ -34,10 +34,18 @@ if (command === "crosscheck" && files.length === 2) {
   }
 }
 if (command === "usage" && files.length === 2) {
-  const entries = readFileSync(files[0] as string, "utf8")
-    .split("\n")
-    .filter((line) => line.trim() !== "")
-    .map((line) => JSON.parse(line) as LedgerEntry);
+  // A crash can leave the last line half written; such a line is skipped and counted, not fatal.
+  const entries: LedgerEntry[] = [];
+  let unreadable = 0;
+  for (const line of readFileSync(files[0] as string, "utf8").split("\n")) {
+    if (line.trim() === "") continue;
+    try {
+      entries.push(JSON.parse(line) as LedgerEntry);
+    } catch {
+      unreadable++;
+    }
+  }
+  if (unreadable > 0) console.error(`skipped ${unreadable} unreadable ledger line(s)`);
   console.log(usageTable(entries, loadConfig(files[1] as string).prices));
   process.exit(0);
 }

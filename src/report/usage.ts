@@ -46,9 +46,11 @@ export function usageTable(
     totals.cached += e.cachedInputTokens;
     totals.write += e.cacheWriteTokens;
     totals.output += e.outputTokens;
-    const price = e.model === null ? undefined : prices[e.model];
+    // Own properties only: a model named "constructor" must not find Object.prototype.constructor.
+    const price = e.model !== null && Object.hasOwn(prices, e.model) ? prices[e.model] : undefined;
+    const tokens = e.inputTokens + e.cachedInputTokens + e.cacheWriteTokens + e.outputTokens;
     if (price === undefined) {
-      unpriced++;
+      if (tokens > 0) unpriced++;
     } else {
       totals.costFemto +=
         BigInt(e.inputTokens) * nano(price.input) +
@@ -57,7 +59,7 @@ export function usageTable(
         BigInt(e.outputTokens) * nano(price.output);
     }
     if (e.source === "estimate") estimated++;
-    if (e.fallback) fallbacks++;
+    if (e.fallback && e.source !== "none") fallbacks++;
     byKey.set(e.key, totals);
   }
 
