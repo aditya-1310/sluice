@@ -16,7 +16,7 @@ export interface LedgerEntry {
    * provider: counts reported by the provider. estimate: a successful reply that reported none, so the
    * gateway's own estimate is recorded. none: no successful reply, nothing billed.
    */
-  source: "provider" | "estimate" | "none";
+  source: "provider" | "estimate" | "none" | "cache";
   inputTokens: number;
   cachedInputTokens: number;
   cacheWriteTokens: number;
@@ -24,6 +24,11 @@ export interface LedgerEntry {
   attempts: number;
   /** The answer came from a different provider than the first one tried. */
   fallback: boolean;
+  /**
+   * Present when the answer came from the cache. The token counts are then those of the stored reply:
+   * what the hit saved, not what was billed.
+   */
+  cacheHit?: "exact" | "semantic";
 }
 
 /** Lines kept in memory while writes are failing. Past this the oldest are dropped, and counted. */
