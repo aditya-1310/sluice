@@ -138,14 +138,49 @@ What masking costs per request and reply:
 node bench/micro/pii.ts
 ```
 
-## Limiter micro-benchmark
+## Limiter and vector micro-benchmarks
 
 ```bash
 node bench/micro/limiter.ts
+node bench/micro/vector.ts
 ```
 
-Time per request spent in the rate limiter alone, with 1, 1,000 and 100,000 keys. Run it on the same machine
-before and after a change; the absolute numbers mean little across machines.
+Time per request spent in the rate limiter alone (1, 1,000 and 100,000 keys), and time per brute-force
+semantic-cache search (1,000, 10,000 and 50,000 vectors). Run on the same machine before and after a change;
+`bench/run-micro-ab.sh` checks out two commits side by side and alternates processes between them (see
+`docs/experiments/README.md`).
+
+## Public-data evaluations
+
+Semantic-cache threshold sweep on Quora Question Pairs (with `BAAI/bge-small-en-v1.5` served locally by
+`fastembed`) and personal-data precision/recall on `ai4privacy/pii-masking-200k` (ADR 0008):
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install fastembed pyarrow
+PYTHON=.venv/bin/python bench/run-evals.sh
+```
+
+Raw datasets are downloaded to `data/raw/` (git-ignored) and sampled with a fixed seed (`1`). Only the
+evaluation tables and provenance files are written under `results/cache-eval/` and `results/pii-eval/`.
+
+## Comparing with Bifrost (Go)
+
+Measures sluice and Bifrost in the same session, on the same streamed and non-streamed scenarios, against the
+same fake provider and CPU pinning (ADR 0008):
+
+```bash
+BIFROST_BIN=/path/to/bifrost-http bench/run-compare.sh
+```
+
+Results and both gateways' configs are written under `results/m7-sluice/` and `results/m7-bifrost/`.
+
+## Updating the README tables
+
+```bash
+node src/bin/readme.ts          # rewrites the results block of README.md from results/
+node src/bin/readme.ts --check  # exits 1 if README.md is out of date (run in CI)
+```
 
 ## Checking a run before trusting it
 

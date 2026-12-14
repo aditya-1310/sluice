@@ -17,7 +17,8 @@
     "keygen": "node src/bin/keygen.ts",
     "mockllm": "node src/bin/mockllm.ts",
     "loadgen": "node src/bin/loadgen.ts",
-    "report": "node src/bin/report.ts"
+    "report": "node src/bin/report.ts",
+    "readme": "node src/bin/readme.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
