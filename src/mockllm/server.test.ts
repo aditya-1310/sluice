@@ -28,6 +28,11 @@ function chat(mock: MockServer, body: unknown, headers: Record<string, string> =
   });
 }
 
+// biome-ignore lint/suspicious/noExplicitAny: tests read loosely typed JSON bodies
+async function readJson(res: Response | Promise<Response>): Promise<any> {
+  return (await res).json();
+}
+
 interface StreamRead {
   events: string[];
   firstEventMs: number;
@@ -69,7 +74,7 @@ test("non-streaming reply has the OpenAI shape and honest token counts", async (
   const mock = await mockWith(fast);
   const res = await chat(mock, prompt);
   assert.equal(res.status, 200);
-  const body = await res.json();
+  const body = await readJson(res);
   assert.equal(body.object, "chat.completion");
   assert.equal(body.choices[0].message.role, "assistant");
   assert.equal(body.choices[0].finish_reason, "stop");
@@ -111,7 +116,7 @@ test("the ledger matches what the replies reported", async () => {
   const mock = await mockWith({ ...fast, outputTokens: { min: 1, max: 40 } });
   let completion = 0;
   for (let i = 0; i < 10; i++) {
-    const body = await (await chat(mock, prompt, { "x-request-id": `ledger-${i}` })).json();
+    const body = await readJson(chat(mock, prompt, { "x-request-id": `ledger-${i}` }));
     completion += body.usage.completion_tokens;
   }
   const totals = mock.ledger.totals();
@@ -120,10 +125,10 @@ test("the ledger matches what the replies reported", async () => {
   assert.equal(totals.completionTokens, completion);
   assert.deepEqual(totals.byStatus, { "200": 10 });
 
-  const viaHttp = await (await fetch(`${mock.url}/_mock/ledger`)).json();
+  const viaHttp = await readJson(fetch(`${mock.url}/_mock/ledger`));
   assert.deepEqual(viaHttp.totals, totals);
   assert.equal(viaHttp.entries, undefined, "entries only on request");
-  const withEntries = await (await fetch(`${mock.url}/_mock/ledger?entries=1`)).json();
+  const withEntries = await readJson(fetch(`${mock.url}/_mock/ledger?entries=1`));
   assert.equal(withEntries.entries.length, 10);
 
   assert.equal((await fetch(`${mock.url}/_mock/reset`, { method: "POST" })).status, 204);
@@ -133,8 +138,8 @@ test("the ledger matches what the replies reported", async () => {
 test("the same request id gets the same scripted reply", async () => {
   const mock = await mockWith({ ...fast, seed: 7, outputTokens: { min: 1, max: 200 } });
   const headers = { "x-request-id": "pair-123" };
-  const first = await (await chat(mock, prompt, headers)).json();
-  const second = await (await chat(mock, prompt, headers)).json();
+  const first = await readJson(chat(mock, prompt, headers));
+  const second = await readJson(chat(mock, prompt, headers));
   const expected = scriptFor(mock.profile, "pair-123").outputTokens;
   assert.equal(first.usage.completion_tokens, expected);
   assert.equal(second.usage.completion_tokens, expected);
@@ -161,7 +166,7 @@ test("an injected error is a 503 that bills nothing", async () => {
   const mock = await mockWith({ ...fast, errorRate: 1 });
   const res = await chat(mock, prompt);
   assert.equal(res.status, 503);
-  assert.equal((await res.json()).error.type, "server_error");
+  assert.equal((await readJson(res)).error.type, "server_error");
   assert.deepEqual(mock.ledger.totals(), { requests: 1, byStatus: { "503": 1 }, promptTokens: 0, completionTokens: 0 });
 });
 
@@ -170,7 +175,7 @@ test("an injected rate limit is a 429 with Retry-After", async () => {
   const res = await chat(mock, prompt);
   assert.equal(res.status, 429);
   assert.equal(res.headers.get("retry-after"), "1");
-  assert.equal((await res.json()).error.type, "rate_limit_exceeded");
+  assert.equal((await readJson(res)).error.type, "rate_limit_exceeded");
   assert.equal(mock.ledger.totals().completionTokens, 0);
 });
 
