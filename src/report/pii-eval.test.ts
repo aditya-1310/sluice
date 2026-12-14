@@ -14,7 +14,7 @@ test("precision and recall per kind, from labelled samples", () => {
       },
       { text: "call +1 212-555-0187", entities: [{ kind: "phone", value: "+1 212-555-0187" }] },
       { text: "version 10.0.0.1 of the app", entities: [] },
-      { text: "my number is 0207 946 095", entities: [{ kind: "phone", value: "0207 946 095" }] },
+      { text: "my local number is 946-0958", entities: [{ kind: "phone", value: "946-0958" }] },
     ],
     ["email", "phone", "ip"],
   );
