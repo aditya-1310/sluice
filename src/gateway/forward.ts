@@ -7,6 +7,7 @@ import http, {
 import https from "node:https";
 import { setTimeout as sleep } from "node:timers/promises";
 import { CircuitBreaker } from "./breaker.ts";
+import type { CachedReply } from "./cache.ts";
 import type { GatewayConfig, ResilienceConfig, UpstreamName, UpstreamTarget } from "./config.ts";
 import { sendError } from "./errors.ts";
 import { RetryBudget } from "./retry-budget.ts";
@@ -27,6 +28,8 @@ export interface RequestState {
   relayedStatus: number | undefined;
   /** Token counts the relayed reply reported, once it has arrived in full. */
   usage: Usage | undefined;
+  /** Called with a successful reply once it has arrived in full, to store it in the cache. */
+  capture: ((reply: CachedReply) => void) | undefined;
 }
 
 /**
@@ -103,9 +106,12 @@ export class Forwarder {
   readonly #settings: ResilienceConfig;
   readonly #budget: RetryBudget;
   readonly #env: Record<string, string | undefined>;
+  /** A reply larger than this is relayed but not kept for the cache. */
+  readonly #maxCacheEntryBytes: number;
 
   constructor(config: GatewayConfig, env: Record<string, string | undefined>) {
     this.#settings = config.resilience;
+    this.#maxCacheEntryBytes = config.cache.maxEntryBytes;
     this.#env = env;
     const r = config.resilience;
     this.#budget = new RetryBudget({
@@ -431,6 +437,27 @@ export class Forwarder {
     res.flushHeaders();
     // Registered before the reply is piped on, so the counts are known before the client's reply closes.
     if (usageReader !== undefined) upstreamRes.on("end", () => (state.usage = usageReader.result()));
+    // Keep a copy of a complete, uncompressed 200 reply for the cache, if it is small enough.
+    const capture = state.capture;
+    if (capture !== undefined && status === 200 && upstreamRes.headers["content-encoding"] === undefined) {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      upstreamRes.on("data", (chunk: Buffer) => {
+        size += chunk.length;
+        if (size <= this.#maxCacheEntryBytes) chunks.push(chunk);
+        else chunks.length = 0;
+      });
+      upstreamRes.on("end", () => {
+        // Only a reply that reported its usage is known to have completed properly. A 200 stream can
+        // still carry an error event, and such a stream must not be replayed for an hour.
+        if (size > this.#maxCacheEntryBytes || state.usage === undefined) return;
+        capture({
+          body: Buffer.concat(chunks),
+          contentType: String(upstreamRes.headers["content-type"] ?? "application/octet-stream"),
+          usage: state.usage,
+        });
+      });
+    }
     upstreamRes.on("data", (chunk: Buffer) => {
       idleTimer.refresh();
       usageReader?.push(chunk);

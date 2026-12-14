@@ -109,6 +109,14 @@ export class RateLimiter {
     return { ok: true };
   }
 
+  /** Admits a request that will use no tokens, such as a cache hit: only the request limit applies. */
+  admitRequestOnly(keyId: string): Admission {
+    const rpm = this.#buckets.get(keyId)?.rpm;
+    if (rpm === undefined) return { ok: true };
+    if (!rpm.tryTake(1)) return { ok: false, limit: "rpm", retryAfterMs: rpm.msUntil(1) };
+    return { ok: true };
+  }
+
   /** Replaces the estimate taken at admission with the real count. */
   settle(keyId: string, estimatedTokens: number, actualTokens: number): void {
     this.#buckets.get(keyId)?.tpm?.adjust(estimatedTokens - actualTokens);

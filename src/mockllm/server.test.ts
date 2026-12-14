@@ -283,3 +283,25 @@ test("requests without an id are not remembered", async () => {
   await chat(mock, prompt, { "x-request-id": "kept" });
   assert.equal(mock.rememberedIds(), 1);
 });
+
+test("the mock serves deterministic embeddings that are similar for similar text", async () => {
+  const mock = await mockWith(fast);
+  const embed = async (input: string | string[]) =>
+    readJson(
+      fetch(`${mock.url}/v1/embeddings`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: "e", input }),
+      }),
+    );
+  const one = await embed("What is the capital of France?");
+  const again = await embed("What is the capital of France?");
+  assert.deepEqual(one.data[0].embedding, again.data[0].embedding, "same text, same vector");
+  const batch = await embed(["what is the capital of france", "how do I bake bread"]);
+  assert.equal(batch.data.length, 2);
+  const cos = (a: number[], b: number[]) => a.reduce((sum, x, i) => sum + x * (b[i] as number), 0);
+  const [france, bread] = batch.data.map((d: { embedding: number[] }) => d.embedding);
+  assert.ok(cos(one.data[0].embedding, france) > 0.99, "case and punctuation do not matter");
+  assert.ok(cos(france, bread) < 0.5, "unrelated text is far apart");
+  assert.equal(mock.ledger.totals().requests, 0, "embeddings are not chat requests");
+});

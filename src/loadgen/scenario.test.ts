@@ -16,6 +16,7 @@ test("a minimal scenario gets safe defaults", () => {
     promptWords: 50,
     timeoutMs: 30_000,
     maxInFlight: 10_000,
+    distinctPrompts: null,
   });
 });
 
@@ -26,4 +27,10 @@ test("mistakes in a scenario file are reported by field name", () => {
   assert.throws(() => validateScenario({ ...minimal, arrival: "bursty" }), /arrival/);
   assert.throws(() => validateScenario({ ...minimal, ratee: 10 }), /ratee/);
   assert.throws(() => validateScenario({ url: minimal.url, rate: 1, durationS: 1 }), /name/);
+});
+
+test("distinctPrompts must be a whole number of at least 1", () => {
+  assert.equal(validateScenario({ ...minimal, distinctPrompts: 100 }).distinctPrompts, 100);
+  assert.throws(() => validateScenario({ ...minimal, distinctPrompts: 0 }), /distinctPrompts/);
+  assert.throws(() => validateScenario({ ...minimal, distinctPrompts: 2.5 }), /distinctPrompts/);
 });

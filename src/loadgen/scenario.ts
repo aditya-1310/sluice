@@ -23,6 +23,11 @@ export interface Scenario {
   timeoutMs: number;
   /** Safety cap. A request that would exceed it is recorded as dropped instead of being delayed. */
   maxInFlight: number;
+  /**
+   * When set, each request uses one of this many different prompts, picked at random from the seed,
+   * so some prompts repeat (for cache runs). When null, every request sends the same prompt.
+   */
+  distinctPrompts?: number | null;
 }
 
 const defaults = {
@@ -35,6 +40,7 @@ const defaults = {
   promptWords: 50,
   timeoutMs: 30_000,
   maxInFlight: 10_000,
+  distinctPrompts: null,
 } satisfies Partial<Scenario>;
 
 const allowedKeys = ["name", "url", "rate", "durationS", ...Object.keys(defaults)];
@@ -45,7 +51,7 @@ export function validateScenario(raw: unknown): Scenario {
   const s: Record<string, unknown> = { ...defaults, ...input };
 
   const { name, url, rate, durationS, warmupS, arrival, seed, stream, includeUsage } = s;
-  const { model, promptWords, timeoutMs, maxInFlight } = s;
+  const { model, promptWords, timeoutMs, maxInFlight, distinctPrompts } = s;
   requireThat(typeof name === "string" && name !== "", "name", "must be a non-empty string");
   requireThat(
     typeof url === "string" && /^https?:\/\//.test(url),
@@ -67,6 +73,11 @@ export function validateScenario(raw: unknown): Scenario {
   requireThat(isInteger(promptWords) && promptWords >= 1, "promptWords", "must be a whole number, 1 or more");
   requireThat(isNumber(timeoutMs) && timeoutMs > 0, "timeoutMs", "must be greater than 0");
   requireThat(isInteger(maxInFlight) && maxInFlight >= 1, "maxInFlight", "must be a whole number, 1 or more");
+  requireThat(
+    distinctPrompts === null || (isInteger(distinctPrompts) && distinctPrompts >= 1),
+    "distinctPrompts",
+    "must be a whole number, 1 or more, or null",
+  );
 
   return {
     name,
@@ -82,6 +93,7 @@ export function validateScenario(raw: unknown): Scenario {
     promptWords,
     timeoutMs,
     maxInFlight,
+    distinctPrompts: distinctPrompts as number | null,
   };
 }
 

@@ -97,6 +97,29 @@ Costs come from `prices` in the config and are exact to the micro-dollar however
 The test suite checks the ledger against the fake provider's own count under injected errors, rate limits and
 hangs (`src/gateway/limits-ledger.test.ts`, "billing check").
 
+## Caching
+
+Exact-cache replay, with and without the cache, on traffic where each request's prompt is drawn from a pool
+of 2,000 (`distinctPrompts`), so a known share repeats:
+
+```bash
+bench/run-cache.sh
+```
+
+The semantic cache is measured differently, because its savings mean nothing without its error rate. Collect a
+set of labelled prompt pairs (one JSON object per line: `{"a": "...", "b": "...", "duplicate": true}`), point the
+tool at the embeddings endpoint the gateway will use, and read the table:
+
+```bash
+node src/bin/cache-eval.ts --pairs pairs.jsonl --embeddings-url http://127.0.0.1:9000 --model <embedding model>
+```
+
+For each threshold it reports the hit rate, the false-hit rate (hits that were really different questions) and the
+duplicates missed. Choose the threshold from this table, and quote any semantic-cache saving together with the
+false-hit rate at that threshold. `bench/data/sample-pairs.jsonl` is a six-line sample for trying the tool; it is
+far too small to measure anything. The fake provider's embeddings only compare words, not meaning, so real numbers
+need a real embedding model.
+
 ## Limiter micro-benchmark
 
 ```bash

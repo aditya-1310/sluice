@@ -3,6 +3,7 @@ import https from "node:https";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { captureEnv } from "../envinfo/capture.ts";
 import { SseParser } from "../sse/parser.ts";
+import { fnv1a, mulberry32 } from "../stats/rng.ts";
 import { summarize } from "../stats/summary.ts";
 import type { Outcome, Result } from "./result.ts";
 import type { Scenario } from "./scenario.ts";
@@ -13,14 +14,24 @@ const POLL_BELOW_MS = 2;
 /** How often Node samples the event loop to see whether it is keeping up. */
 const LOOP_TICK_MS = 1;
 
-/** The exact body sent for every request of a scenario. Exported so other tools can send the same one. */
-export function requestBody(scenario: Scenario): Buffer {
+/**
+ * The exact body of a request. With `distinctPrompts`, prompt `variant` differs from the others by one
+ * word. Exported so other tools can send the same body.
+ */
+export function requestBody(scenario: Scenario, variant: number | null = null): Buffer {
   return Buffer.from(
     JSON.stringify({
       model: scenario.model,
       stream: scenario.stream,
       ...(scenario.stream && scenario.includeUsage ? { stream_options: { include_usage: true } } : {}),
-      messages: [{ role: "user", content: Array(scenario.promptWords).fill("word").join(" ") }],
+      messages: [
+        {
+          role: "user",
+          content:
+            Array(scenario.promptWords).fill("word").join(" ") +
+            (variant === null ? "" : ` variant ${variant}`),
+        },
+      ],
     }),
   );
 }
@@ -77,7 +88,21 @@ export async function runScenario(
   const target = new URL(scenario.url);
   const transport = target.protocol === "https:" ? https : http;
   const agent = new transport.Agent({ keepAlive: true, maxSockets: Number.POSITIVE_INFINITY });
-  const body = requestBody(scenario);
+  const { distinctPrompts = null } = scenario;
+  const bodies = new Map<number | null, Buffer>();
+  /** Request i always gets the same prompt for a given seed, so runs can be repeated exactly. */
+  const bodyFor = (i: number) => {
+    const variant =
+      distinctPrompts === null
+        ? null
+        : Math.floor(mulberry32(fnv1a(`${scenario.seed}:${i}`))() * distinctPrompts);
+    let body = bodies.get(variant);
+    if (body === undefined) {
+      body = requestBody(scenario, variant);
+      bodies.set(variant, body);
+    }
+    return body;
+  };
 
   // One slot per request, written only by that request, read after the run.
   const outcomes: (Outcome | undefined)[] = new Array(count);
@@ -104,6 +129,7 @@ export async function runScenario(
         resolve();
       };
 
+      const body = bodyFor(i);
       const lagMs = performance.now() - intendedAt;
       lagUs[i] = lagMs * 1000;
       let req: http.ClientRequest;

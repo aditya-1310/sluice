@@ -18,6 +18,14 @@ test("an empty config gets working defaults", () => {
     accessLog: true,
     ledgerPath: null,
     prices: {},
+    cache: {
+      exact: false,
+      semantic: null,
+      ttlMs: 3_600_000,
+      maxBytes: 64 * 1024 * 1024,
+      maxEntryBytes: 1024 * 1024,
+      maxVectors: 20_000,
+    },
     maxConnections: 10_000,
     maxSocketsPerUpstream: 512,
     resilience: {
@@ -161,4 +169,32 @@ test("keys may carry rate limits; prices and the ledger path are checked", () =>
   assert.throws(() => validateConfig({ prices: { m: { input: 1 } } }), /output/);
   assert.throws(() => validateConfig({ prices: { m: { input: 1, output: 1, discount: 2 } } }), /discount/);
   assert.throws(() => validateConfig({ ledgerPath: "" }), /ledgerPath/);
+});
+
+test("cache settings are checked", () => {
+  const config = validateConfig({
+    cache: { exact: true, semantic: { embeddings: { baseUrl: "http://127.0.0.1:9000/", model: "e" } } },
+  });
+  assert.equal(config.cache.exact, true);
+  assert.deepEqual(config.cache.semantic, {
+    embeddings: { baseUrl: "http://127.0.0.1:9000", model: "e", apiKeyEnv: null },
+    threshold: 0.95,
+  });
+  assert.throws(() => validateConfig({ cache: { exact: "yes" } }), /cache.exact/);
+  assert.throws(
+    () =>
+      validateConfig({
+        cache: { semantic: { embeddings: { baseUrl: "http://x", model: "e" }, threshold: 1.5 } },
+      }),
+    /threshold/,
+  );
+  assert.throws(() => validateConfig({ cache: { semantic: { embeddings: { model: "e" } } } }), /baseUrl/);
+  assert.throws(() => validateConfig({ cache: { ttl: 5 } }), /ttl/);
+});
+
+test("a cache entry cannot be larger than the whole cache", () => {
+  assert.throws(
+    () => validateConfig({ cache: { exact: true, maxBytes: 1000, maxEntryBytes: 2000 } }),
+    /maxEntryBytes/,
+  );
 });

@@ -31,6 +31,23 @@ export interface ModelPrice {
   cacheWrite?: number;
 }
 
+/** See docs/adr/0006-cache.md. */
+export interface CacheConfig {
+  /** Serve identical requests from the cache. */
+  exact: boolean;
+  /** Serve near-identical requests from the cache, or null for no semantic cache. */
+  semantic: {
+    embeddings: { baseUrl: string; model: string; apiKeyEnv: string | null };
+    /** Lowest cosine similarity that counts as the same question. */
+    threshold: number;
+  } | null;
+  ttlMs: number;
+  maxBytes: number;
+  maxEntryBytes: number;
+  /** Most embedding vectors kept for the semantic cache, across all scopes. */
+  maxVectors: number;
+}
+
 /** See docs/adr/0004-resilience.md for what each setting is for. */
 export interface ResilienceConfig {
   connectTimeoutMs: number;
@@ -80,6 +97,7 @@ export interface GatewayConfig {
   ledgerPath: string | null;
   /** Prices by model name, used when reporting costs from the ledger. */
   prices: Record<string, ModelPrice>;
+  cache: CacheConfig;
 }
 
 const defaultUpstreams: Record<UpstreamName, Omit<UpstreamTarget, "name">> = {
@@ -244,6 +262,7 @@ export function validateConfig(raw: unknown): GatewayConfig {
       "resilience",
       "ledgerPath",
       "prices",
+      "cache",
     ],
     "config",
   );
@@ -302,6 +321,88 @@ export function validateConfig(raw: unknown): GatewayConfig {
     resilience: checkResilience(input.resilience ?? {}),
     ledgerPath: checkLedgerPath(input.ledgerPath ?? null),
     prices: checkPrices(input.prices ?? {}),
+    cache: checkCache(input.cache ?? {}),
+  };
+}
+
+function checkCache(raw: unknown): CacheConfig {
+  const input = asObject(raw, "cache");
+  rejectUnknownKeys(
+    input,
+    ["exact", "semantic", "ttlMs", "maxBytes", "maxEntryBytes", "maxVectors"],
+    "cache",
+  );
+  const {
+    exact = false,
+    semantic = null,
+    ttlMs = 3_600_000,
+    maxBytes = 64 * 1024 * 1024,
+    maxEntryBytes = 1024 * 1024,
+    maxVectors = 20_000,
+  } = input;
+  requireThat(typeof exact === "boolean", "cache.exact", "must be true or false");
+  for (const [field, value] of [
+    ["ttlMs", ttlMs],
+    ["maxBytes", maxBytes],
+    ["maxEntryBytes", maxEntryBytes],
+    ["maxVectors", maxVectors],
+  ] as const) {
+    requireThat(isInteger(value) && value >= 1, `cache.${field}`, "must be a whole number, 1 or more");
+  }
+  requireThat(
+    (maxEntryBytes as number) <= (maxBytes as number),
+    "cache.maxEntryBytes",
+    "cannot be larger than cache.maxBytes",
+  );
+  let checkedSemantic: CacheConfig["semantic"] = null;
+  if (semantic !== null) {
+    const sem = asObject(semantic, "cache.semantic");
+    rejectUnknownKeys(sem, ["embeddings", "threshold"], "cache.semantic");
+    const { threshold = 0.95 } = sem;
+    requireThat(
+      isNumber(threshold) && threshold > 0 && threshold <= 1,
+      "cache.semantic.threshold",
+      "must be above 0 and at most 1",
+    );
+    const emb = asObject(sem.embeddings, "cache.semantic.embeddings");
+    rejectUnknownKeys(emb, ["baseUrl", "model", "apiKeyEnv"], "cache.semantic.embeddings");
+    const { baseUrl, model, apiKeyEnv = null } = emb;
+    let parsed: URL | undefined;
+    try {
+      parsed = typeof baseUrl === "string" ? new URL(baseUrl) : undefined;
+    } catch {
+      // reported below
+    }
+    requireThat(
+      parsed !== undefined &&
+        (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+        parsed.search === "" &&
+        parsed.hash === "",
+      "cache.semantic.embeddings.baseUrl",
+      "must be http(s)://host[:port][/path]",
+    );
+    requireThat(
+      typeof model === "string" && model !== "",
+      "cache.semantic.embeddings.model",
+      "must be a non-empty string",
+    );
+    requireThat(
+      apiKeyEnv === null || (typeof apiKeyEnv === "string" && apiKeyEnv !== ""),
+      "cache.semantic.embeddings.apiKeyEnv",
+      "must be the name of an environment variable, or null",
+    );
+    checkedSemantic = {
+      embeddings: { baseUrl: (baseUrl as string).replace(/\/+$/, ""), model, apiKeyEnv },
+      threshold,
+    };
+  }
+  return {
+    exact,
+    semantic: checkedSemantic,
+    ttlMs: ttlMs as number,
+    maxBytes: maxBytes as number,
+    maxEntryBytes: maxEntryBytes as number,
+    maxVectors: maxVectors as number,
   };
 }
 
