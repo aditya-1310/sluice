@@ -26,20 +26,31 @@ export interface LedgerEntry {
   fallback: boolean;
 }
 
+/** Lines kept in memory while writes are failing. Past this the oldest are dropped, and counted. */
+const MAX_PENDING_LINES = 100_000;
+
 /**
  * Appends entries to a JSON-lines file in batches, off the request path
- * (docs/adr/0005-limits-and-ledger.md).
+ * (docs/adr/0005-limits-and-ledger.md). A failed write is reported and retried
+ * with the next batch; it never takes the gateway down.
  */
 export class LedgerWriter {
   readonly #path: string;
   readonly #timer: NodeJS.Timeout;
+  readonly #onError: (error: unknown) => void;
   #pending: string[] = [];
   /** Writes are chained so that batches land in order. */
   #writing: Promise<void> = Promise.resolve();
   #closed = false;
+  #dropped = 0;
 
-  constructor(path: string, flushEveryMs = 1000) {
+  constructor(
+    path: string,
+    flushEveryMs = 1000,
+    onError: (error: unknown) => void = (error) => console.error(`ledger write failed: ${String(error)}`),
+  ) {
     this.#path = path;
+    this.#onError = onError;
     // Open the file now, so that a bad path stops the gateway at startup rather than surfacing at the
     // first write, after requests have already been served without being recorded.
     closeSync(openSync(path, "a"));
@@ -50,21 +61,38 @@ export class LedgerWriter {
 
   record(entry: LedgerEntry): void {
     this.#pending.push(`${JSON.stringify(entry)}\n`);
+    if (this.#pending.length > MAX_PENDING_LINES) {
+      this.#pending.shift();
+      this.#dropped++;
+    }
   }
 
+  /** Lines lost because writes kept failing for longer than the buffer could hold. */
+  dropped(): number {
+    return this.#dropped;
+  }
+
+  /** Writes what is pending. Never rejects: a failure is reported and the lines are kept for the next try. */
   flush(): Promise<void> {
-    if (this.#pending.length > 0) {
-      const batch = this.#pending.join("");
+    this.#writing = this.#writing.then(async () => {
+      if (this.#pending.length === 0) return;
+      const batch = this.#pending;
       this.#pending = [];
-      this.#writing = this.#writing.then(() => appendFile(this.#path, batch));
-    }
+      try {
+        await appendFile(this.#path, batch.join(""));
+      } catch (error) {
+        this.#pending = batch.concat(this.#pending);
+        this.#onError(error);
+      }
+    });
     return this.#writing;
   }
 
   async close(): Promise<void> {
-    if (this.#closed) return this.#writing;
-    this.#closed = true;
-    clearInterval(this.#timer);
+    if (!this.#closed) {
+      this.#closed = true;
+      clearInterval(this.#timer);
+    }
     return this.flush();
   }
 }
