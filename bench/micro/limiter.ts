@@ -12,7 +12,11 @@ const ROUNDS = 7;
 const OPS = 2_000_000;
 
 function measure(name: string, keyCount: number) {
-  const keys = Array.from({ length: keyCount }, (_, i) => ({ id: `key-${i}`, rpm: 1_000_000_000, tpm: 1_000_000_000 }));
+  const keys = Array.from({ length: keyCount }, (_, i) => ({
+    id: `key-${i}`,
+    rpm: 1_000_000_000,
+    tpm: 1_000_000_000,
+  }));
   const limiter = new RateLimiter(keys);
   const ids = keys.map((k) => k.id);
   const run = () => {
