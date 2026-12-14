@@ -81,13 +81,14 @@ run_setting() {
   curl -fs -X POST "$BACKUP/_mock/reset" >/dev/null
   "${PIN_GATEWAY[@]}" node src/bin/sluice.ts --config "$OUT/$situation-$name.config.json" \
     >"$OUT/$situation-$name.access.log" 2>"$OUT/$situation-$name.gateway.log" &
-  local gateway=$!
+  GATEWAY_PID=$!
   wait_healthy "$GATEWAY"
   SLUICE_BENCH_KEY=$BENCH_KEY "${PIN_LOAD[@]}" node src/bin/loadgen.ts --scenario "$SCENARIO" \
     --url "$GATEWAY/v1/chat/completions" --bearer-env SLUICE_BENCH_KEY --out "$OUT/$situation-$name.json"
   local provider_requests=$(($(ledger_requests "$PRIMARY") + $(ledger_requests "$BACKUP")))
-  kill "$gateway"
-  wait "$gateway" 2>/dev/null || true
+  kill "$GATEWAY_PID"
+  wait "$GATEWAY_PID" 2>/dev/null || true
+  GATEWAY_PID=
   ROWS+=("$label" "$OUT/$situation-$name.json" "$provider_requests")
   sleep 2
 }
@@ -97,7 +98,7 @@ start_mocks() {
   PRIMARY_PID=$!
   "${PIN_BACKUP[@]}" node src/bin/mockllm.ts --port 9001 --profile bench/profiles/backup.json >"$OUT/backup.log" 2>&1 &
   BACKUP_PID=$!
-  trap 'kill "$PRIMARY_PID" "$BACKUP_PID" 2>/dev/null || true' EXIT
+
   wait_healthy "$PRIMARY"
   wait_healthy "$BACKUP"
 }
@@ -105,6 +106,12 @@ stop_mocks() {
   kill "$PRIMARY_PID" "$BACKUP_PID" 2>/dev/null || true
   wait "$PRIMARY_PID" "$BACKUP_PID" 2>/dev/null || true
 }
+
+# Whatever happens, leave no mock or gateway running.
+PRIMARY_PID=
+BACKUP_PID=
+GATEWAY_PID=
+trap 'kill $PRIMARY_PID $BACKUP_PID $GATEWAY_PID 2>/dev/null || true' EXIT
 
 TIMEOUTS='"firstByteTimeoutMs": 1000, "idleTimeoutMs": 1000'
 

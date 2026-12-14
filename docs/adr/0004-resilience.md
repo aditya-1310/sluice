@@ -19,6 +19,9 @@ different answers together. Failures after that point break the client's reply (
 2. **Three timeouts, because "slow" means three different things.**
    - `connectTimeoutMs` (default 5 s): no connection to the provider.
    - `firstByteTimeoutMs` (default 60 s): connected, but no response headers. Can be retried.
+   Waiting for a free pooled connection (when `maxSocketsPerUpstream` is reached) is bounded by
+   `connectTimeoutMs` too, but it is the gateway's own limit: it is not held against the provider, and the
+   request moves to another provider or gets a 503 `gateway_busy`.
    - `idleTimeoutMs` (default 60 s): the reply started, then went quiet. Cannot be retried; the reply is broken off.
    One total timeout would either cut off long, healthy streams or wait far too long for a dead provider.
 
@@ -42,13 +45,16 @@ different answers together. Failures after that point break the client's reply (
 
 5. **Backoff.** Moving to a different provider happens at once. A second try at the same provider waits a short
    random time (full jitter, 50 ms base, doubling). When a provider sends `Retry-After` longer than 2 s, the gateway
-   does not wait it out on the client's time: it moves on to another provider, or relays the 429.
+   does not wait it out on the client's time: it moves on to another provider, or relays the 429. The same applies
+   to a 503 that carries `Retry-After`. A value that cannot be read counts as too long.
 
 6. **Circuit breaker per provider.**
    - Closed: requests flow. Five failures in a row open it.
    - Open: the provider is skipped for `openMs` (default 10 s).
    - Half-open: after that, one request is let through as a probe. Success closes the breaker, failure opens it again.
-   - Failures are connection failures, timeouts, 5xx responses and replies that break off. A 429 is not a failure
+   - Failures are connection failures, timeouts, 5xx responses and replies that break off. A reply counts as
+     a success only when it has arrived in full; counting it at the headers would let a provider whose replies
+     always break off halfway reset its own failure count forever. A 429 is not a failure
      (the provider is healthy, just busy) and neither is a client disconnect, which says nothing about the provider.
    - When every provider for a surface is open, the gateway answers 503 at once instead of waiting.
 
