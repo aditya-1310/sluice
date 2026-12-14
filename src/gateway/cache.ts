@@ -83,10 +83,14 @@ const SIMILARITY_SLACK = 1e-6;
  * Embeddings of stored prompts, searched by brute force: one dot product per stored vector.
  * Vectors are normalised when added, so a dot product is the cosine similarity. Holds at most
  * `capacity` vectors and overwrites the oldest when full; adding a key again replaces its vector.
+ * All vectors sit back to back in one typed array, grown by doubling, so a search reads memory in
+ * order. The first vector fixes the length; a vector of another length is neither stored nor compared.
  */
 export class VectorIndex {
   readonly #capacity: number;
-  readonly #vectors: Float32Array[] = [];
+  #data = new Float32Array(0);
+  #dimensions = 0;
+  #count = 0;
   readonly #keys: string[] = [];
   readonly #slotOf = new Map<string, number>();
   #next = 0;
@@ -95,20 +99,37 @@ export class VectorIndex {
     this.#capacity = capacity;
   }
 
+  /** Makes room for at least `slots` vectors. */
+  #grow(slots: number): void {
+    const held = this.#data.length / this.#dimensions;
+    if (slots <= held) return;
+    const grown = new Float32Array(
+      Math.min(this.#capacity, Math.max(slots, 2 * held, 16)) * this.#dimensions,
+    );
+    grown.set(this.#data);
+    this.#data = grown;
+  }
+
   /** Adds or replaces. Returns true when it took a slot that was empty before. */
   add(vector: readonly number[], key: string): boolean {
     const normalised = normalise(vector);
     if (normalised === undefined) return false;
+    if (this.#dimensions === 0) this.#dimensions = normalised.length;
+    if (normalised.length !== this.#dimensions) return false;
     const existing = this.#slotOf.get(key);
     if (existing !== undefined) {
-      this.#vectors[existing] = normalised;
+      this.#data.set(normalised, existing * this.#dimensions);
       return false;
     }
     const slot = this.#next;
-    const tookEmptySlot = slot >= this.#vectors.length;
+    const tookEmptySlot = slot >= this.#count;
+    if (tookEmptySlot) {
+      this.#grow(slot + 1);
+      this.#count = slot + 1;
+    }
     const evicted = this.#keys[slot];
     if (evicted !== undefined) this.#slotOf.delete(evicted);
-    this.#vectors[slot] = normalised;
+    this.#data.set(normalised, slot * this.#dimensions);
     this.#keys[slot] = key;
     this.#slotOf.set(key, slot);
     this.#next = (this.#next + 1) % this.#capacity;
@@ -125,13 +146,13 @@ export class VectorIndex {
     accept: (key: string) => boolean = () => true,
   ): { key: string; similarity: number } | undefined {
     const query = normalise(vector);
-    if (query === undefined) return undefined;
+    const dimensions = this.#dimensions;
+    if (query === undefined || query.length !== dimensions) return undefined;
+    const data = this.#data;
     let best: { key: string; similarity: number } | undefined;
-    for (let i = 0; i < this.#vectors.length; i++) {
-      const stored = this.#vectors[i] as Float32Array;
-      if (stored.length !== query.length) continue;
+    for (let i = 0, offset = 0; i < this.#count; i++, offset += dimensions) {
       let dot = 0;
-      for (let d = 0; d < query.length; d++) dot += (stored[d] as number) * (query[d] as number);
+      for (let d = 0; d < dimensions; d++) dot += (data[offset + d] as number) * (query[d] as number);
       if (dot < threshold - SIMILARITY_SLACK || (best !== undefined && dot <= best.similarity)) continue;
       const key = this.#keys[i] as string;
       if (accept(key)) best = { key, similarity: dot };
@@ -140,7 +161,7 @@ export class VectorIndex {
   }
 
   size(): number {
-    return this.#vectors.length;
+    return this.#count;
   }
 }
 

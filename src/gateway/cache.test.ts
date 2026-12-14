@@ -239,3 +239,11 @@ test("a threshold of exactly 1 still matches an identical vector despite float r
   index.add(v, "same");
   assert.equal(index.search(v, 1)?.key, "same");
 });
+
+test("the first vector fixes the length; one of another length is not stored", () => {
+  const index = new VectorIndex(100);
+  for (let i = 0; i < 40; i++) assert.equal(index.add([1, i, 0], `k${i}`), true, "storage grows as needed");
+  assert.equal(index.add([1, 0], "short"), false);
+  assert.equal(index.size(), 40);
+  assert.equal(index.search([1, 39, 0], 0.999)?.key, "k39");
+});
