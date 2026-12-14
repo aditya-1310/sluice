@@ -6,7 +6,9 @@ Last updated: 2026-12-14 06:15 IST
 
 ## Phase
 
-PLANNING. No gateway code exists yet. Nothing has been installed for this project.
+PLANNING COMPLETE. No gateway code exists yet. Nothing has been installed for this project.
+
+Next: the owner switches to Opus 5.5 and approves the open decisions below. Execution then starts at milestone M0 in PLAN.md.
 
 ## Agreements with the owner
 
@@ -37,8 +39,7 @@ PLANNING. No gateway code exists yet. Nothing has been installed for this projec
 2. [x] Build `docs/explainers/request-path.html`. Done: four scenarios, checked in Chrome with no console errors.
 3. [x] Append the WebSearch supplemental results and the X posts to the last30days raw file. Done.
 4. [x] Save a project memory pointing at this repo and this file. Done.
-5. [ ] Final report to the owner: skills research in the last30days output format (read the skill's `references/synthesis.md` first),
-       a summary of the plan, the open decisions, and the reminder to switch to Opus before execution.
+5. [x] Final report delivered to the owner on 2026-12-14.
 
 ## Open decisions (defaults apply unless the owner says otherwise)
 
