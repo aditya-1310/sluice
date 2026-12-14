@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { KeyStore } from "./auth.ts";
+import { CircuitBreaker } from "./breaker.ts";
 import { type CachedReply, embed, ReplyStore, splitRequest, VectorIndex } from "./cache.ts";
 import type { GatewayConfig, UpstreamName } from "./config.ts";
 import { sendError } from "./errors.ts";
@@ -72,8 +73,38 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
   const ledger = config.ledgerPath === null ? undefined : new LedgerWriter(config.ledgerPath);
   const cacheEnabled = config.cache.exact || config.cache.semantic !== null;
   const replies = new ReplyStore({ maxBytes: config.cache.maxBytes, ttlMs: config.cache.ttlMs });
-  /** One vector index per scope (client key, path, and everything in the request but the conversation). */
+  /**
+   * One vector index per scope (client key, path, provider headers, and everything in the request but
+   * the question). The Map's order is least recently used first; whole scopes are dropped to keep the
+   * total number of vectors within cache.maxVectors.
+   */
   const indexes = new Map<string, VectorIndex>();
+  let vectorCount = 0;
+  const useIndex = (scopeKey: string, create: boolean) => {
+    let index = indexes.get(scopeKey);
+    if (index !== undefined) indexes.delete(scopeKey);
+    else if (create) index = new VectorIndex(config.cache.maxVectors);
+    if (index !== undefined) indexes.set(scopeKey, index);
+    return index;
+  };
+  const remember = (scopeKey: string, vector: number[], replyKey: string) => {
+    if ((useIndex(scopeKey, true) as VectorIndex).add(vector, replyKey)) vectorCount++;
+    for (const [oldest, index] of indexes) {
+      if (vectorCount <= config.cache.maxVectors) break;
+      indexes.delete(oldest);
+      vectorCount -= index.size();
+    }
+  };
+  /** A failing embeddings endpoint is left alone for a while instead of slowing every request down. */
+  const embeddingsBreaker = new CircuitBreaker({ failureThreshold: 3, openMs: 30_000 });
+  /** Request headers that change what a provider does; two requests that differ in them never share a reply. */
+  const PROVIDER_HEADERS = [
+    "anthropic-version",
+    "anthropic-beta",
+    "openai-beta",
+    "openai-organization",
+    "openai-project",
+  ];
   const sha256 = (...parts: (string | Buffer)[]) => {
     const hash = createHash("sha256");
     for (const part of parts) hash.update(part).update("\0");
@@ -93,6 +124,9 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
     }
 
     const startedAt = performance.now();
+    const optedOut = req.headers["x-sluice-cache"] === "off";
+    // Every reply says what the cache did; a hit overwrites this.
+    if (cacheEnabled) res.setHeader("x-sluice-cache", optedOut ? "off" : "miss");
     const route = url === undefined ? undefined : ROUTES[url.pathname];
     const surface = route?.upstream ?? "openai";
     const state: RequestState = {
@@ -103,7 +137,6 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
       firstTarget: undefined,
       relayedStatus: undefined,
       usage: undefined,
-      cacheHeader: undefined,
       capture: undefined,
     };
     let cacheHit: "exact" | "semantic" | undefined;
@@ -167,13 +200,26 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
     const { model, maxOutputTokens } = inspectRequest(body);
     const estimate = estimateTokens(body, maxOutputTokens);
     const keyId = state.keyId;
-    const admission = limiter.admit(keyId, estimate);
-    if (!admission.ok) {
-      sendError(res, surface, "rate_limit_exceeded", `this key is over its ${admission.limit} limit`, {
-        "retry-after": String(Math.max(1, Math.ceil(admission.retryAfterMs / 1000))),
+    const rateLimited = (limit: string, retryAfterMs: number) =>
+      sendError(res, surface, "rate_limit_exceeded", `this key is over its ${limit} limit`, {
+        "retry-after": String(Math.max(1, Math.ceil(retryAfterMs / 1000))),
       });
+
+    // Cache keys cover the client key (never shared, docs/adr/0006-cache.md), the path and query, and
+    // the request headers that change what the provider does.
+    const useCache = cacheEnabled && !optedOut;
+    const providerHeaders = PROVIDER_HEADERS.map((name) => String(req.headers[name] ?? "")).join("\n");
+    const exactKey = useCache ? sha256(keyId, url.pathname, url.search, providerHeaders, body) : "";
+    const exactHit = useCache && config.cache.exact ? replies.get(exactKey) : undefined;
+
+    // A cache hit uses a request from the key's allowance but no tokens.
+    const admission =
+      exactHit !== undefined ? limiter.admitRequestOnly(keyId) : limiter.admit(keyId, estimate);
+    if (!admission.ok) {
+      rateLimited(admission.limit, admission.retryAfterMs);
       return;
     }
+    const tokensReserved = exactHit === undefined ? estimate : 0;
 
     res.on("close", () => {
       const relayedOk =
@@ -196,7 +242,7 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
         cacheHit !== undefined
           ? 0
           : usage.inputTokens + usage.cachedInputTokens + usage.cacheWriteTokens + usage.outputTokens;
-      limiter.settle(keyId, estimate, used);
+      limiter.settle(keyId, tokensReserved, used);
       if (ledger === undefined || (state.attempts === 0 && cacheHit === undefined)) return;
       const requestId = req.headers["x-request-id"];
       ledger.record({
@@ -214,58 +260,56 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
       });
     });
 
-    if (cacheEnabled) {
-      const optedOut = req.headers["x-sluice-cache"] === "off";
-      state.cacheHeader = optedOut ? "off" : "miss";
-      if (!optedOut) {
-        const serve = (reply: CachedReply, kind: "exact" | "semantic") => {
-          cacheHit = kind;
-          state.usage = reply.usage;
-          res.writeHead(200, {
-            "content-type": reply.contentType,
-            "content-length": reply.body.length,
-            "x-sluice-cache": kind === "exact" ? "hit" : "semantic-hit",
-          });
-          res.end(reply.body);
-        };
-        // Never shared between client keys (docs/adr/0006-cache.md).
-        const exactKey = sha256(keyId, url.pathname, body);
-        if (config.cache.exact) {
-          const stored = replies.get(exactKey);
-          if (stored !== undefined) {
-            serve(stored, "exact");
-            return;
-          }
+    const serve = (reply: CachedReply, kind: "exact" | "semantic") => {
+      cacheHit = kind;
+      state.usage = reply.usage;
+      res.writeHead(200, {
+        "content-type": reply.contentType,
+        "content-length": reply.body.length,
+        "x-sluice-cache": kind === "exact" ? "hit" : "semantic-hit",
+      });
+      res.end(reply.body);
+    };
+    if (exactHit !== undefined) {
+      serve(exactHit, "exact");
+      return;
+    }
+
+    if (useCache) {
+      let vector: number[] | undefined;
+      let scopeKey: string | undefined;
+      const semantic = config.cache.semantic;
+      const split = semantic === null ? undefined : splitRequest(body, route.upstream);
+      if (semantic !== null && split !== undefined && embeddingsBreaker.allow()) {
+        scopeKey = sha256(keyId, url.pathname, url.search, providerHeaders, split.scope);
+        // Without an embedding the request simply skips the semantic cache.
+        vector = await embed(semantic.embeddings, split.text, env).then(
+          (v) => {
+            embeddingsBreaker.onSuccess();
+            return v;
+          },
+          () => {
+            embeddingsBreaker.onFailure();
+            return undefined;
+          },
+        );
+        if (res.destroyed) return;
+        const index = vector === undefined ? undefined : useIndex(scopeKey, false);
+        // A stored vector may point at a reply that has since expired or been evicted; those are skipped.
+        const match =
+          vector === undefined
+            ? undefined
+            : index?.search(vector, semantic.threshold, (key) => replies.get(key) !== undefined);
+        const stored = match === undefined ? undefined : replies.get(match.key);
+        if (stored !== undefined) {
+          serve(stored, "semantic");
+          return;
         }
-        let vector: number[] | undefined;
-        let scopeKey: string | undefined;
-        const semantic = config.cache.semantic;
-        const split = semantic === null ? undefined : splitRequest(body, route.upstream);
-        if (semantic !== null && split !== undefined) {
-          scopeKey = sha256(keyId, url.pathname, split.scope);
-          // Without an embedding the request simply skips the semantic cache.
-          vector = await embed(semantic.embeddings, split.text, env).catch(() => undefined);
-          if (res.destroyed) return;
-          const match =
-            vector === undefined ? undefined : indexes.get(scopeKey)?.search(vector, semantic.threshold);
-          const stored = match === undefined ? undefined : replies.get(match.key);
-          if (stored !== undefined) {
-            serve(stored, "semantic");
-            return;
-          }
-        }
-        state.capture = (reply) => {
-          replies.set(exactKey, reply);
-          if (vector !== undefined && scopeKey !== undefined) {
-            let index = indexes.get(scopeKey);
-            if (index === undefined) {
-              index = new VectorIndex(10_000);
-              indexes.set(scopeKey, index);
-            }
-            index.add(vector, exactKey);
-          }
-        };
       }
+      state.capture = (reply) => {
+        replies.set(exactKey, reply);
+        if (vector !== undefined && scopeKey !== undefined) remember(scopeKey, vector, exactKey);
+      };
     }
     await forwarder.forward(req, res, state, route.upstream, url, body);
   }

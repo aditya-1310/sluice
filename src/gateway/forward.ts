@@ -28,8 +28,6 @@ export interface RequestState {
   relayedStatus: number | undefined;
   /** Token counts the relayed reply reported, once it has arrived in full. */
   usage: Usage | undefined;
-  /** Value of the x-sluice-cache header to add to a relayed reply, when a cache is configured. */
-  cacheHeader: string | undefined;
   /** Called with a successful reply once it has arrived in full, to store it in the cache. */
   capture: ((reply: CachedReply) => void) | undefined;
 }
@@ -434,7 +432,6 @@ export class Forwarder {
       if (value === undefined || HOP_BY_HOP_HEADERS.has(name) || namedInConnection.has(name)) continue;
       responseHeaders[name] = value;
     }
-    if (state.cacheHeader !== undefined) responseHeaders["x-sluice-cache"] = state.cacheHeader;
     res.writeHead(upstreamRes.statusCode ?? 502, responseHeaders);
     // Send the headers now rather than with the first chunk, so a stream starts as early as the provider's does.
     res.flushHeaders();
@@ -448,9 +445,12 @@ export class Forwarder {
       upstreamRes.on("data", (chunk: Buffer) => {
         size += chunk.length;
         if (size <= this.#maxCacheEntryBytes) chunks.push(chunk);
+        else chunks.length = 0;
       });
       upstreamRes.on("end", () => {
-        if (size > this.#maxCacheEntryBytes) return;
+        // Only a reply that reported its usage is known to have completed properly. A 200 stream can
+        // still carry an error event, and such a stream must not be replayed for an hour.
+        if (size > this.#maxCacheEntryBytes || state.usage === undefined) return;
         capture({
           body: Buffer.concat(chunks),
           contentType: String(upstreamRes.headers["content-type"] ?? "application/octet-stream"),
