@@ -10,7 +10,7 @@ import { CircuitBreaker } from "./breaker.ts";
 import type { CachedReply } from "./cache.ts";
 import type { GatewayConfig, ResilienceConfig, UpstreamName, UpstreamTarget } from "./config.ts";
 import { sendError } from "./errors.ts";
-import { SseUnmasker, unmaskJson } from "./pii.ts";
+import { SseUnmasker, unmaskBody } from "./pii.ts";
 import { RetryBudget } from "./retry-budget.ts";
 import { type Usage, UsageReader } from "./usage.ts";
 
@@ -490,7 +490,11 @@ export class Forwarder {
       const chunks: Buffer[] = [];
       upstreamRes.on("data", (chunk: Buffer) => chunks.push(chunk));
       upstreamRes.on("end", () => {
-        const body = unmaskJson(Buffer.concat(chunks), unmask);
+        const body = unmaskBody(
+          Buffer.concat(chunks),
+          String(upstreamRes.headers["content-type"] ?? ""),
+          unmask,
+        );
         res.writeHead(upstreamRes.statusCode ?? 502, { ...responseHeaders, "content-length": body.length });
         res.end(body);
       });

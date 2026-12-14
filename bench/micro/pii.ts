@@ -5,7 +5,7 @@
  * Reports microseconds per call for a request with and without personal data, and for unmasking a
  * whole reply and a streamed one. Compare runs on the same machine only.
  */
-import { maskRequest, type PiiKind, SseUnmasker, unmaskJson } from "../../src/gateway/pii.ts";
+import { maskRequest, type PiiKind, SseUnmasker, unmaskBody } from "../../src/gateway/pii.ts";
 
 const KINDS: PiiKind[] = ["email", "phone", "card", "ssn", "ip"];
 const ROUNDS = 7;
@@ -53,7 +53,7 @@ function measure(name: string, bytes: number, fn: () => void) {
 console.log(`node ${process.version}, median of ${ROUNDS} runs`);
 measure("mask: request with nothing to mask", clean.length, () => maskRequest(clean, "openai", KINDS));
 measure("mask: request with personal data", personal.length, () => maskRequest(personal, "openai", KINDS));
-measure("unmask: whole reply", reply.length, () => unmaskJson(reply, mapping));
+measure("unmask: whole reply", reply.length, () => unmaskBody(reply, "application/json", mapping));
 measure("unmask: stream", stream.length, () => {
   const u = new SseUnmasker(mapping, "openai");
   u.push(stream);

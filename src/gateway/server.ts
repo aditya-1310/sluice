@@ -209,7 +209,18 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
 
     // Personal data is replaced with placeholders before anything leaves the gateway (ADR 0007).
     // A request with nothing to mask is forwarded unchanged.
-    const masked = maskRequest(body, route.upstream, config.pii.mask);
+    let masked: ReturnType<typeof maskRequest>;
+    try {
+      masked = maskRequest(body, route.upstream, config.pii.mask);
+    } catch {
+      sendError(
+        res,
+        surface,
+        "bad_request",
+        "with personal-data masking on, the request body must be a JSON object",
+      );
+      return;
+    }
     if (masked.mapping.size > 0) {
       state.unmask = masked.mapping;
       // Stored replies only make sense with the mapping of the request that produced them.
