@@ -260,3 +260,17 @@ test("a hang without streaming breaks the connection before any reply", async ()
   assert.equal(entry?.truncated, true);
   assert.equal(entry?.completionTokens, 0);
 });
+
+test("a repeated request id is scripted as a new attempt, so a retry can succeed", async () => {
+  const mock = await mockWith({ ...fast, errorRate: 0.5, seed: 11 });
+  const id = Array.from({ length: 200 }, (_, i) => `retry-${i}`).find(
+    (candidate) =>
+      scriptFor(mock.profile, candidate).fault === "error" &&
+      scriptFor(mock.profile, `${candidate}#1`).fault === "none",
+  ) as string;
+  const headers = { "x-request-id": id };
+  assert.equal((await chat(mock, prompt, headers)).status, 503, "attempt 0 is scripted from the id itself");
+  assert.equal((await chat(mock, prompt, headers)).status, 200, "attempt 1 is scripted from id#1");
+  await fetch(`${mock.url}/_mock/reset`, { method: "POST" });
+  assert.equal((await chat(mock, prompt, headers)).status, 503, "a reset starts the count again");
+});
