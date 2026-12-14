@@ -29,3 +29,6 @@ __pycache__/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# third-party agent skills (see docs/research/agent-skills.md for sources and pinned commits)
+.claude/skills/

@@ -171,7 +171,7 @@ batched ledger writes, GC tuning, hedged requests.
 - After each milestone: read the study guide, watch the explainer, answer the ten interview questions aloud, then explain the subsystem back to the agent.
 - Run every benchmark personally and write the experiment log.
 - Build one component alone (token bucket in M3) and one optimization alone (in M6).
-- Keep a glossary in `docs/glossary.md` in their own words.
+- Keep `GLOSSARY.md` at the repo root in their own words (the format the `domain-modeling` skill maintains).
 - The `teach` skill, if installed, turns each milestone into short HTML lessons with quizzes and tracks progress across sessions.
 
 ## 10. Skills used at each stage

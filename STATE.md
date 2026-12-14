@@ -2,7 +2,7 @@
 
 Any session or model resuming this work reads this file first. Update it at the end of every step, then commit and push.
 
-Last updated: 2026-12-14 10:50 IST
+Last updated: 2026-12-14 11:30 IST
 
 ## Phase
 
@@ -48,5 +48,5 @@ Next: the owner switches to Opus 5.5. Execution then starts at milestone M0 in P
 | Language | **Decided 2026-12-14: Go.** Go 1.27.4 installed on Windows from the official zip (checksum verified) at `C:\Users\bhada\sdk\go1.27.4`, on the user PATH. Go inside WSL2 is not installed yet; M0 needs it for `-race` and benchmarks. |
 | Name | `sluice` |
 | Spend | $0: mock upstream, local embeddings, free tiers |
-| Skills to install | the short list in `docs/research/agent-skills.md`, owner's OK required |
+| Skills to install | **Done 2026-12-14:** 11 skill folders in `.claude/skills/`, see the "Installed" section of `docs/research/agent-skills.md`. |
 | Repo visibility | private until the first real numbers exist |

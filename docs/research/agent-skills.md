@@ -44,3 +44,32 @@ Not recommended here:
 
 Rules: invoke the Pocock skills explicitly with `/name` (they did not auto-trigger in the one test found),
 install single skills rather than whole collections, and verify exact install flags against each README at install time.
+
+## Installed (2026-12-14, owner approved)
+
+Installed into this project only, at `.claude/skills/` (git-ignored: third-party MIT content, not part of this repo).
+Installed by copying the reviewed folders from a pinned clone, not through an installer, so what was read is what runs.
+
+| Source | Pinned commit | Skills |
+|---|---|---|
+| mattpocock/skills | `dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf` (2026-12-13) | grill-with-docs, grilling, domain-modeling, tdd, diagnosing-bugs, teach, handoff |
+| samber/cc-skills-golang | `545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf` (2026-12-01) | golang-benchmark, golang-performance, golang-testing, golang-concurrency |
+
+`grilling` and `domain-modeling` were added because `grill-with-docs` only calls those two.
+
+Review before install: all SKILL.md files and the Pocock support files were read in full; the Go skills' reference pages
+(about 5,000 lines) were scanned for commands, links, hidden characters and install steps rather than read line by line.
+No prompt injection, hidden text or unexpected hosts were found.
+
+Local changes to the installed copies:
+- Removed the `allowed-tools` line from the four Go skills. It would have pre-approved `go`, `git`, `curl`, web fetches and
+  sub-agents without a permission prompt. The skills now only give advice.
+- Left out the `evals/` and `agents/` folders (test data and Codex metadata).
+
+Project rules that override what these skills say:
+- The Go skills suggest fanning out 3 to 5 sub-agents and using `ultracode`. Not here: one thing at a time (PLAN.md section 11, rule 4).
+- `golang-performance` shows `DisableKeepAlives`, a 10 s `WriteTimeout` and a 5 s `ReadTimeout`. Those are for crawlers and
+  ordinary servers; a streaming proxy sets timeouts deliberately (PLAN.md section 4, step 7).
+- `tdd` may refer to a `codebase-design` skill that is not installed; skip that reference.
+- Run `/teach` from a `learn/` subfolder so its lesson files stay out of the repo root.
+- Tools the Go skills assume but do not install: `benchstat` (needed in M0), `gotests`, `goleak`. Each needs the owner's OK when first used.
