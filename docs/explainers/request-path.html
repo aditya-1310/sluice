@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sluice: one request through the gateway</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --panel: #ffffff; --ink: #1c1b19; --muted: #6b675f; --line: #d9d4c8;
+    --accent: #0b6e69; --accent-soft: #d8eeec; --ok: #2f7d32; --warn: #b26a00; --bad: #b3261e;
+    --code: #f0ede6; --mono: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141513; --panel: #1d1f1c; --ink: #ecebe6; --muted: #a09c92; --line: #34372f;
+      --accent: #5cc8c0; --accent-soft: #19403d; --ok: #7ccf80; --warn: #f0b354; --bad: #f2867d;
+      --code: #262924;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 20px; max-width: 70ch; }
+  .note { font-size: .85rem; color: var(--muted); border-left: 3px solid var(--warn); padding-left: 10px; margin: 0 0 22px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 18px; }
+  .bar .label { font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-right: 4px; }
+  button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+  .spacer { flex: 1; }
+  .grid { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 22px; align-items: start; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .rail { position: relative; padding-left: 30px; }
+  .rail::before { content: ""; position: absolute; left: 11px; top: 14px; bottom: 14px; width: 2px; background: var(--line); }
+  .dot { position: absolute; left: 4px; top: 0; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 0 5px var(--accent-soft);
+    transition: top .55s cubic-bezier(.3,.7,.2,1), background .2s; }
+  .dot.bad { background: var(--bad); } .dot.hit { background: var(--ok); }
+  .stage { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; gap: 10px;
+    transition: border-color .25s, opacity .25s, transform .25s; }
+  .stage .n { color: var(--muted); font: .8rem var(--mono); margin-right: 8px; }
+  .stage .tag { font: .72rem var(--mono); color: var(--muted); white-space: nowrap; align-self: center; }
+  .stage.active { border-color: var(--accent); transform: translateX(4px); }
+  .stage.done .tag { color: var(--ok); } .stage.fail .tag { color: var(--bad); } .stage.hit .tag { color: var(--ok); }
+  .stage.fail { border-color: var(--bad); }
+  .stage.skipped { opacity: .42; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; min-height: 430px; }
+  .step { font: .78rem var(--mono); color: var(--muted); }
+  .panel h2 { font-size: 1.25rem; margin: 2px 0 10px; }
+  .panel p { margin: 0 0 12px; max-width: 62ch; }
+  .k { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 16px 0 5px; }
+  pre { background: var(--code); border-radius: 8px; padding: 11px 13px; margin: 0; font: .84rem/1.55 var(--mono);
+    white-space: pre-wrap; word-break: break-word; }
+  mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 2px; }
+  .chunks span { display: inline-block; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; margin: 2px 3px 2px 0;
+    animation: pop .25s ease-out; }
+  .chunks .held { border-style: dashed; color: var(--warn); }
+  @keyframes pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .verdict { font-weight: 600; } .verdict.ok { color: var(--ok); } .verdict.bad { color: var(--bad); } .verdict.warn { color: var(--warn); }
+  @media (prefers-reduced-motion: reduce) { .dot, .stage { transition: none; } .chunks span { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>One request through the gateway</h1>
+  <p class="sub">An application sends a chat request. Follow it through each stage and see what the gateway does, why, and what the benchmark measures there. Pick a scenario, then press Play or step through.</p>
+  <p class="note">This is the planned design from PLAN.md. No gateway code exists yet, so nothing here is a measured result.</p>
+
+  <div class="bar" id="scenarios" role="group" aria-label="Scenario">
+    <span class="label">Scenario</span>
+    <button data-s="miss" aria-pressed="true">Normal request</button>
+    <button data-s="hit" aria-pressed="false">Cache hit</button>
+    <button data-s="failover" aria-pressed="false">Provider fails</button>
+    <button data-s="limited" aria-pressed="false">Rate limited</button>
+  </div>
+  <div class="bar">
+    <button id="play">Play</button>
+    <button id="next">Step</button>
+    <button id="reset">Restart</button>
+    <span class="spacer"></span>
+    <span class="step" id="count"></span>
+  </div>
+
+  <div class="grid">
+    <div class="rail" id="rail"><div class="dot" id="dot"></div></div>
+    <section class="panel" aria-live="polite">
+      <div class="step" id="where"></div>
+      <h2 id="title"></h2>
+      <p id="what"></p>
+      <div class="k">Why it is built this way</div>
+      <p id="why"></p>
+      <div class="k">What the benchmark measures here</div>
+      <p id="measure"></p>
+      <div class="k" id="dataLabel">The request right now</div>
+      <pre id="data"></pre>
+    </section>
+  </div>
+</main>
+
+<script>
+const STAGES = [
+  ["client",  "Client application"],
+  ["parse",   "Parse and limit"],
+  ["auth",    "Authenticate"],
+  ["limit",   "Rate limit"],
+  ["mask",    "Mask personal data"],
+  ["cache",   "Cache lookup"],
+  ["route",   "Route and circuit breaker"],
+  ["upstream","Provider call"],
+  ["relay",   "Stream relay"],
+  ["ledger",  "Cost ledger and metrics"],
+];
+const RAW = 'POST /v1/chat/completions\nAuthorization: Bearer sk-sluice-7f3a...\n{ "model": "fast-model", "stream": true,\n  "messages": [{ "role": "user",\n    "content": "Draft a reminder to <mark>jane@acme.com</mark> about invoice 4471" }] }';
+const MASKED = '{ "model": "fast-model", "stream": true,\n  "messages": [{ "role": "user",\n    "content": "Draft a reminder to <mark>&lt;EMAIL_1&gt;</mark> about invoice 4471" }] }\n\nrequest context: { "&lt;EMAIL_1&gt;": "jane@acme.com" }';
+
+const S = {
+  client: { t: "The application sends a request", s: "ok", tag: "sent",
+    what: "The app points its SDK at the gateway instead of the provider by changing one base URL. Nothing else in the app changes.",
+    why: "If adopting the gateway needed code changes, nobody would adopt it. Speaking the provider's own API is the whole entry ticket.",
+    measure: "The load generator plays this role. It sends on a fixed schedule whether or not earlier replies came back, so a slow gateway cannot hide by slowing the test down.",
+    data: RAW },
+  parse: { t: "Read only what is needed", s: "ok", tag: "ok",
+    what: "The gateway caps the body size and pulls out three fields: the model, the stream flag and the messages. It does not decode the whole body and re-encode it.",
+    why: "Decoding to a generic map and encoding again is slow, and it can reorder bytes. Providers match their own prompt cache on exact bytes, so a re-encoded body silently costs the user money.",
+    measure: "Added latency at p50 and p99 against the same request sent straight to the provider. A golden test checks the forwarded body is byte-identical.",
+    data: 'model   = "fast-model"\nstream  = true\nbody    = 214 bytes (limit 4 MB)' },
+  auth: { t: "Check the virtual key", s: "ok", tag: "ok",
+    what: "The key in the header is a gateway key, not a provider key. The gateway hashes it, looks the hash up, and compares in constant time.",
+    why: "Apps never hold the real provider key, so a leaked app key can be revoked alone. Constant-time comparison stops an attacker learning the key one character at a time from response timing.",
+    measure: "Unit tests for valid, revoked and malformed keys. Cost of the lookup shows up inside the added-latency number.",
+    data: 'sha256(key) -> team "billing-app"\nlimits: 60 requests/min, 40,000 tokens/min' },
+  limit: { t: "Is this team within its limits?", s: "ok", tag: "allowed",
+    what: "Two token buckets per key: requests per minute and tokens per minute. The token cost is estimated now and corrected when the provider reports real usage.",
+    why: "The true token count is only known after the reply. Estimating first and reconciling later keeps the limit honest without holding the request up.",
+    measure: "Microbenchmarks of the bucket under many goroutines hitting it at once: mutex, then sharded, then atomic. This is the component the owner writes alone first.",
+    data: 'requests bucket: 41 of 60 left -> take 1\ntokens bucket:   31,200 of 40,000 left -> reserve ~180 (estimate)' },
+  mask: { t: "Replace personal data with placeholders", s: "ok", tag: "1 masked",
+    what: "Emails, phone numbers and card numbers are swapped for placeholders. The mapping stays in this request's memory and never leaves the gateway.",
+    why: "The placeholder is deterministic: the same prompt always masks to the same text. That keeps the gateway's cache and the provider's prompt cache working.",
+    measure: "Precision and recall on a labeled set, plus a fuzz test that masking then unmasking returns the original text exactly.",
+    data: MASKED },
+  cacheMiss: { stage: "cache", t: "Has this been answered before?", s: "ok", tag: "miss",
+    what: "First an exact lookup on a hash of the masked text, model, system prompt and parameters. Then a semantic lookup: embed the prompt and find the nearest stored prompt. Neither matches.",
+    why: "The key includes the model and system prompt so two different apps can never be served each other's answers.",
+    measure: "Hit rate against false-hit rate across similarity thresholds on a public labeled dataset. No gateway publishes its false-hit rate; this one will.",
+    data: 'exact:    no entry\nsemantic: nearest neighbour similarity 0.81 (threshold 0.97) -> miss' },
+  cacheHit: { stage: "cache", t: "Has this been answered before?", s: "hit", tag: "exact hit",
+    what: "The exact lookup finds a stored reply for this masked prompt, model and parameters. The provider is skipped entirely.",
+    why: "A hit costs nothing and returns in about a millisecond. The risk is a wrong hit, which is why the semantic threshold is chosen from measured false-hit rates, not guessed.",
+    measure: "Cost saved on a replayed real-world trace at a stated repeat ratio, always printed next to the false-hit rate at that threshold.",
+    data: 'exact: hit (stored 6 minutes ago, 143 output tokens)\n-> skip routing and the provider call' },
+  route: { t: "Pick a provider that is healthy", s: "ok", tag: "provider A",
+    what: "The router picks provider A. Each provider has a circuit breaker; an open circuit means recent calls failed and the provider is skipped for a short time.",
+    why: "Without a breaker, every request waits for a dead provider to time out. With one, the gateway stops asking after a few failures and probes again later.",
+    measure: "Table-driven tests of the breaker's states: closed, open, half-open.",
+    data: 'provider A: circuit closed, 0 recent failures  <- chosen\nprovider B: circuit closed' },
+  upstream: { t: "Call the provider", s: "ok", tag: "first byte 212 ms",
+    what: "The request goes out on a pooled connection with three separate timeouts: connect, first byte, and idle between chunks.",
+    why: "One overall timeout cannot tell a slow start from a stream that hung halfway. Separate timeouts let the gateway retry the first and cleanly end the second.",
+    measure: "In tests the provider is a fake with scripted delays, so the provider's own time can be subtracted and only the gateway's overhead remains.",
+    data: 'POST provider-a/v1/chat/completions\nconnect 3 ms (pooled)  first byte 212 ms' },
+  upstreamFail: { stage: "upstream", t: "Provider A returns an error", s: "fail", tag: "503",
+    what: "Provider A answers 503 before sending any part of the reply. Because the client has received nothing yet, the gateway can still try elsewhere.",
+    why: "Fallback is only safe before the first byte. After the client has seen half an answer, switching providers would splice two different replies together.",
+    measure: "The fake provider injects 5xx errors, 429s, latency spikes and hung streams. The test records success rate and p99 with and without the breaker.",
+    data: 'provider-a -> HTTP 503 after 48 ms\nbytes sent to client so far: 0  -> fallback allowed' },
+  reroute: { stage: "route", t: "Record the failure, choose again", s: "ok", tag: "provider B",
+    what: "The breaker counts the failure against provider A. The retry budget still has room, so the router picks provider B.",
+    why: "A retry budget stops retries from multiplying load during an outage. The ledger also notes that provider A's prompt cache is lost for this request, so the hidden cost of the fallback is visible.",
+    measure: "A separate test checks that a client hanging up does not count as a provider failure and never opens the breaker.",
+    data: 'provider A: failures 1 of 5 before opening\nretry budget: 9 of 10 left\nprovider B: circuit closed  <- chosen' },
+  upstreamB: { stage: "upstream", t: "Call provider B", s: "ok", tag: "first byte 240 ms",
+    what: "The same masked request goes to provider B, which starts streaming.",
+    why: "The client never learns that A failed. It sees one slightly slower reply.",
+    measure: "Time to first token as the client sees it, including the failed attempt.",
+    data: 'POST provider-b/v1/chat/completions\nfirst byte 240 ms  (client waited 48 + 240 = 288 ms)' },
+  relay: { t: "Stream the reply back, restoring the real data", s: "ok", tag: "streaming", stream: true,
+    what: "Chunks are forwarded the moment they arrive. A placeholder can be split across two chunks, so the relay holds back a partial placeholder until the rest arrives, then swaps in the real value.",
+    why: "Buffering the whole reply would be simpler and would destroy the feeling of a live answer. Flushing every chunk keeps time-to-first-token low.",
+    measure: "Added time to first token on streams, measured as paired runs with and without the gateway. Existing gateway benchmarks mostly skip this.",
+    data: "" },
+  relayCached: { stage: "relay", t: "Replay the stored reply as a stream", s: "ok", tag: "replayed", stream: true,
+    what: "The stored reply is sent back in the same streaming format the app expects, with the placeholder swapped for the real value.",
+    why: "The app asked for a stream, so a cache hit must look exactly like one. The app cannot tell the difference except that it is faster.",
+    measure: "Time to first token on a hit compared with a miss.",
+    data: "" },
+  ledger: { t: "Write down what it cost", s: "ok", tag: "recorded",
+    what: "The provider's usage report replaces the earlier estimate in the rate limiter. The cost is written to the ledger in whole micro-dollars, in a batch, off the request path.",
+    why: "Whole numbers avoid floating-point drift over millions of requests. Writing in batches keeps the database off the hot path.",
+    measure: "The billing invariant: after a run full of injected failures, the gateway's ledger must equal the fake provider's ledger exactly.",
+    data: 'usage: 38 input + 143 output tokens\nlimiter: reserved 180 -> actual 181 (adjust -1)\nledger: +912 micro-dollars to "billing-app"\n<span class="verdict ok">Reply delivered.</span>' },
+  ledgerHit: { stage: "ledger", t: "Record the saving", s: "ok", tag: "saved",
+    what: "No provider was called, so the cost is zero. The ledger records the hit and what the request would have cost.",
+    why: "Savings are only believable if they are recorded per request and can be added up later.",
+    measure: "Total cost with the cache on against cache off, on the same replayed trace.",
+    data: 'provider cost: 0 micro-dollars\nsaved: 912 micro-dollars (cache hit)\n<span class="verdict ok">Reply delivered without calling a provider.</span>' },
+  ledgerFail: { stage: "ledger", t: "Write down what it cost, including the detour", s: "ok", tag: "recorded",
+    what: "Provider B's usage is billed. The failed attempt at A is logged with zero tokens, and the lost prompt cache at A is recorded as a fallback cost.",
+    why: "Retries and fallbacks distort cost if they are invisible. Users of existing gateways ask for exactly this to be shown.",
+    measure: "The billing invariant must hold across both providers after the failure.",
+    data: 'attempt 1: provider A, 503, 0 tokens\nattempt 2: provider B, 38 input + 151 output tokens\nledger: +1,004 micro-dollars, fallback_cache_loss = true\n<span class="verdict ok">Reply delivered after one fallback.</span>' },
+  limited: { stage: "limit", t: "This team has used its limit", s: "fail", tag: "429",
+    what: "The request bucket is empty. The gateway answers 429 with a Retry-After header and stops here. The provider is never called.",
+    why: "Rejecting early is cheap and protects every other team sharing the same provider quota. Retry-After tells a well-behaved client exactly how long to wait.",
+    measure: "A property test: across any sequence of requests, the bucket never allows more than its rate plus its burst.",
+    data: 'requests bucket: 0 of 60 left, refills in 0.8 s\n-> HTTP 429, Retry-After: 1' },
+  ledgerLimited: { stage: "ledger", t: "Count the rejection", s: "ok", tag: "counted",
+    what: "No cost is recorded because nothing was sent. A metric counts the rejection per team.",
+    why: "A spike in rejections is how an operator learns a limit is set too low or an app is misbehaving.",
+    measure: "Counted in the metrics endpoint; no money moves.",
+    data: 'ledger: no entry\nmetric: rate_limited_total{team="billing-app"} +1\n<span class="verdict warn">Request rejected. The provider was never called.</span>' },
+};
+const PATHS = {
+  miss: ["client","parse","auth","limit","mask","cacheMiss","route","upstream","relay","ledger"],
+  hit: ["client","parse","auth","limit","mask","cacheHit","relayCached","ledgerHit"],
+  failover: ["client","parse","auth","limit","mask","cacheMiss","route","upstreamFail","reroute","upstreamB","relay","ledgerFail"],
+  limited: ["client","parse","auth","limited","ledgerLimited"],
+};
+const CHUNKS = [["Sure. ","Sure. "],["Reminder sent to ","Reminder sent to "],["<EMA",null],["IL_1>","jane@acme.com"],[" about invoice 4471."," about invoice 4471."]];
+
+const $ = id => document.getElementById(id);
+const rail = $("rail"), dot = $("dot");
+const stageEls = {};
+STAGES.forEach(([id, name], i) => {
+  const el = document.createElement("div");
+  el.className = "stage";
+  el.innerHTML = `<span><span class="n">${i}</span>${name}</span><span class="tag"></span>`;
+  rail.appendChild(el); stageEls[id] = el;
+});
+
+let scenario = "miss", idx = 0, timer = null, streamTimer = null, playing = false;
+const stageOf = key => S[key].stage || key;
+
+function render() {
+  clearInterval(streamTimer);
+  const path = PATHS[scenario], key = path[idx], st = S[key], sid = stageOf(key);
+  const used = new Set(path.map(stageOf));
+  STAGES.forEach(([id]) => { const el = stageEls[id]; el.className = "stage" + (used.has(id) ? "" : " skipped"); el.querySelector(".tag").textContent = used.has(id) ? "" : "skipped"; });
+  path.slice(0, idx + 1).forEach((k, i) => {
+    const el = stageEls[stageOf(k)], s = S[k];
+    el.classList.remove("active", "done", "fail", "hit");
+    el.classList.add(i === idx ? "active" : "done");
+    if (s.s === "fail") el.classList.add("fail");
+    if (s.s === "hit") el.classList.add("hit");
+    el.querySelector(".tag").textContent = s.tag;
+  });
+  const el = stageEls[sid];
+  dot.style.top = (el.offsetTop + el.offsetHeight / 2 - 8) + "px";
+  dot.className = "dot" + (st.s === "fail" ? " bad" : st.s === "hit" ? " hit" : "");
+  $("where").textContent = `Stage ${STAGES.findIndex(s => s[0] === sid)} · ${STAGES.find(s => s[0] === sid)[1]}`;
+  $("title").textContent = st.t; $("what").textContent = st.what; $("why").textContent = st.why; $("measure").textContent = st.measure;
+  $("count").textContent = `step ${idx + 1} of ${path.length}`;
+  $("dataLabel").textContent = st.stream ? "Chunks from the provider, and what the client receives" : "The request right now";
+  if (st.stream) runStream(); else $("data").innerHTML = st.data;
+  $("next").disabled = idx >= path.length - 1;
+}
+function runStream() {
+  const pre = $("data");
+  pre.innerHTML = 'from provider: <span class="chunks" id="inC"></span>\nto client:     <span class="chunks" id="outC"></span>';
+  let i = 0;
+  const add = () => {
+    if (i >= CHUNKS.length) { clearInterval(streamTimer); return; }
+    const [a, b] = CHUNKS[i++];
+    const sa = document.createElement("span"); sa.textContent = a; $("inC").appendChild(sa);
+    const sb = document.createElement("span");
+    if (b === null) { sb.textContent = "held back"; sb.className = "held"; } else sb.textContent = b;
+    $("outC").appendChild(sb);
+  };
+  add(); streamTimer = setInterval(add, 700);
+}
+function step() {
+  const path = PATHS[scenario];
+  if (idx < path.length - 1) { idx++; render(); } else stop();
+}
+function schedule() {
+  clearTimeout(timer);
+  if (!playing) return;
+  const st = S[PATHS[scenario][idx]];
+  timer = setTimeout(() => { step(); schedule(); }, st.stream ? 4600 : 3200);
+}
+function stop() { playing = false; clearTimeout(timer); $("play").textContent = "Play"; }
+function play() {
+  if (idx >= PATHS[scenario].length - 1) { idx = 0; render(); }
+  playing = true; $("play").textContent = "Pause"; schedule();
+}
+$("play").onclick = () => playing ? stop() : play();
+$("next").onclick = () => { stop(); step(); };
+$("reset").onclick = () => { stop(); idx = 0; render(); };
+$("scenarios").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  stop(); scenario = b.dataset.s; idx = 0;
+  document.querySelectorAll("#scenarios button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  render();
+};
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "BUTTON") return;
+  if (e.key === "ArrowRight") { stop(); step(); }
+  if (e.key === " ") { e.preventDefault(); playing ? stop() : play(); }
+});
+window.addEventListener("resize", render);
+render();
+</script>
+</body>
+</html>

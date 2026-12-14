@@ -7,6 +7,7 @@ Every number that appears in this README later will be generated from a committe
 
 - [PLAN.md](PLAN.md) - the end-to-end build plan
 - [STATE.md](STATE.md) - what is done and what comes next
+- [docs/explainers/request-path.html](docs/explainers/request-path.html) - animated walk-through of one request (open in a browser)
 - [docs/research/gateway-landscape.md](docs/research/gateway-landscape.md) - what already exists and what nobody has measured
 - [docs/research/agent-skills.md](docs/research/agent-skills.md) - the AI-agent skills used to build this, and why so few
 
