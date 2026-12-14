@@ -1,0 +1,18 @@
+{
+  "listen": {
+    "host": "127.0.0.1",
+    "port": 8080
+  },
+  "upstreams": {
+    "openai": {
+      "baseUrl": "http://127.0.0.1:9000",
+      "apiKeyEnv": null
+    }
+  },
+  "keys": [
+    {
+      "id": "bench",
+      "sha256": "5503fa9c2c50738e4f3e99f99faa5e5150962cda6758fc3def76d0c114fa76e0"
+    }
+  ]
+}

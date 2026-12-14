@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "scenario": {
+    "name": "aa-stream",
+    "url": "http://127.0.0.1:9000/v1/chat/completions",
+    "rate": 200,
+    "durationS": 35,
+    "warmupS": 5,
+    "arrival": "constant",
+    "seed": 1,
+    "stream": true,
+    "includeUsage": false,
+    "model": "mock-model",
+    "promptWords": 50,
+    "timeoutMs": 30000,
+    "maxInFlight": 10000,
+    "distinctPrompts": null
+  },
+  "env": {
+    "nodeVersion": "v24.22.1",
+    "v8Version": "13.6.233.17-node.58",
+    "platform": "linux",
+    "arch": "x64",
+    "kernel": "5.15.167.4-microsoft-standard-WSL2",
+    "cpuModel": "Intel(R) Core(TM) i7-10870H CPU @ 2.20GHz",
+    "cpuCount": 16,
+    "cpusAllowed": 1,
+    "memTotalMb": 3834,
+    "commit": "cd4a45ba5f7e73a3b3f320b464639f3410589831",
+    "dirty": false
+  },
+  "startedAt": "2026-12-14T10:24:15.766Z",
+  "wallS": 35.14136348699999,
+  "scheduled": 7000,
+  "measured": 6000,
+  "outcomes": {
+    "ok": 6000
+  },
+  "achievedRps": 200,
+  "peakInFlight": 33,
+  "ttftUs": {
+    "count": 6000,
+    "minUs": 50263.7309999991,
+    "meanUs": 51574.83810350016,
+    "p50Us": 51690.371000000596,
+    "p90Us": 52499.97900000017,
+    "p95Us": 52679.70400000195,
+    "p99Us": 53260.41199999963,
+    "p999Us": 63876.240999999936,
+    "maxUs": 71487.4120000004
+  },
+  "totalUs": {
+    "count": 6000,
+    "minUs": 145270.25499999945,
+    "meanUs": 146676.50994700028,
+    "p50Us": 146818.465999997,
+    "p90Us": 147397.01199999946,
+    "p95Us": 147624.45100000058,
+    "p99Us": 148256.03300000148,
+    "p999Us": 157602.73900000175,
+    "maxUs": 166986.91800000053
+  },
+  "schedLagUs": {
+    "count": 6000,
+    "minUs": 1.6040000009525102,
+    "meanUs": 28.290982333348744,
+    "p50Us": 6.640999999945052,
+    "p90Us": 11.13199999963399,
+    "p95Us": 22.380999998858897,
+    "p99Us": 333.1670000006852,
+    "p999Us": 5121.55200000052,
+    "maxUs": 17472.623999999996
+  },
+  "loopDelayMs": {
+    "p50": 0.18067100000000003,
+    "p99": 1.359295,
+    "max": 18.693567
+  }
+}

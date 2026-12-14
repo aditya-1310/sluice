@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "scenario": {
+    "name": "aa-stream",
+    "url": "http://127.0.0.1:8080/v1/chat/completions",
+    "rate": 200,
+    "durationS": 35,
+    "warmupS": 5,
+    "arrival": "constant",
+    "seed": 1,
+    "stream": true,
+    "includeUsage": false,
+    "model": "mock-model",
+    "promptWords": 50,
+    "timeoutMs": 30000,
+    "maxInFlight": 10000,
+    "distinctPrompts": null
+  },
+  "env": {
+    "nodeVersion": "v24.22.1",
+    "v8Version": "13.6.233.17-node.58",
+    "platform": "linux",
+    "arch": "x64",
+    "kernel": "5.15.167.4-microsoft-standard-WSL2",
+    "cpuModel": "Intel(R) Core(TM) i7-10870H CPU @ 2.20GHz",
+    "cpuCount": 16,
+    "cpusAllowed": 1,
+    "memTotalMb": 3834,
+    "commit": "cd4a45ba5f7e73a3b3f320b464639f3410589831",
+    "dirty": false
+  },
+  "startedAt": "2026-12-14T10:25:30.481Z",
+  "wallS": 35.141571678,
+  "scheduled": 7000,
+  "measured": 6000,
+  "outcomes": {
+    "ok": 6000
+  },
+  "achievedRps": 200,
+  "peakInFlight": 36,
+  "ttftUs": {
+    "count": 6000,
+    "minUs": 50630.88299999981,
+    "meanUs": 51696.48811750013,
+    "p50Us": 51546.558999998524,
+    "p90Us": 52479.325000000244,
+    "p95Us": 52982.94100000203,
+    "p99Us": 57383.5880000006,
+    "p999Us": 71376.02900000275,
+    "maxUs": 83067.52499999857
+  },
+  "totalUs": {
+    "count": 6000,
+    "minUs": 145629.33299999894,
+    "meanUs": 146755.74275433316,
+    "p50Us": 146317.9740000014,
+    "p90Us": 147702.0329999996,
+    "p95Us": 148288.2249999984,
+    "p99Us": 152371.7800000013,
+    "p999Us": 167093.91400000095,
+    "maxUs": 181681.70299999838
+  },
+  "schedLagUs": {
+    "count": 6000,
+    "minUs": 1.3040000003456953,
+    "meanUs": 15.978697500182838,
+    "p50Us": 3.1410000010509975,
+    "p90Us": 6.079000002500834,
+    "p95Us": 10.836999994353391,
+    "p99Us": 323.0299999995623,
+    "p999Us": 1107.3690000011993,
+    "maxUs": 10746.807999999874
+  },
+  "loopDelayMs": {
+    "p50": 0.05471899999999996,
+    "p99": 1.136063,
+    "max": 13.532607
+  }
+}

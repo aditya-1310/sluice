@@ -1,0 +1,20 @@
+node v24.22.1, 384 dimensions
+1,000 vectors        median    665.8 us/search   (min 646.4, max 757.1, 7 runs of 2000)
+10,000 vectors       median   6062.1 us/search   (min 6024.6, max 6175.3, 7 runs of 200)
+50,000 vectors       median  30073.4 us/search   (min 29942.4, max 30853.6, 7 runs of 40)
+node v24.22.1, 384 dimensions
+1,000 vectors        median    658.4 us/search   (min 638.0, max 760.9, 7 runs of 2000)
+10,000 vectors       median   6058.2 us/search   (min 6001.6, max 6218.3, 7 runs of 200)
+50,000 vectors       median  30330.3 us/search   (min 30058.6, max 31223.2, 7 runs of 40)
+node v24.22.1, 384 dimensions
+1,000 vectors        median    644.3 us/search   (min 640.9, max 670.8, 7 runs of 2000)
+10,000 vectors       median   6049.9 us/search   (min 6001.6, max 6199.1, 7 runs of 200)
+50,000 vectors       median  30147.1 us/search   (min 30011.7, max 35163.0, 7 runs of 40)
+node v24.22.1, 384 dimensions
+1,000 vectors        median    672.5 us/search   (min 639.0, max 751.0, 7 runs of 2000)
+10,000 vectors       median   6376.8 us/search   (min 5913.1, max 6954.8, 7 runs of 200)
+50,000 vectors       median  34419.8 us/search   (min 33949.4, max 34761.2, 7 runs of 40)
+node v24.22.1, 384 dimensions
+1,000 vectors        median    644.4 us/search   (min 624.1, max 736.0, 7 runs of 2000)
+10,000 vectors       median   6628.3 us/search   (min 5883.2, max 6888.7, 7 runs of 200)
+50,000 vectors       median  32686.4 us/search   (min 29572.4, max 34150.3, 7 runs of 40)

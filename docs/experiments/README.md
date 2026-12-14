@@ -18,7 +18,8 @@ difference, or made things worse, is a result too, and stays in this folder.
    difference and a 95% bootstrap interval for its size. A change is only claimed when p is below 0.05 and the
    change is at least 2%. The interval is a guide; with a handful of runs it is a little too narrow, which is why
    it does not decide. A test compares noise with itself and checks the rule rarely claims a difference
-   (`src/report/compare.test.ts`).
+   (`src/report/compare.test.ts`). EXP-04 showed the limit of that test: two builds can shift code neither
+   touched by 2-4%, so in micro-benchmarks a change of a few percent counts only in the case the change targets.
 5. **Keep the raw files** of both sides in `results/exp-NN/` and link them from the write-up.
 6. **Verdict:** keep, revert, or keep for another reason (clearer code at no cost). Merge only what is kept.
 
@@ -28,4 +29,9 @@ Copy `TEMPLATE.md` to `EXP-NN-short-name.md`.
 
 | # | Experiment | Branch | Verdict |
 | --- | --- | --- | --- |
-| 01 | Read the clock once per rate-limit decision | `exp-01-limiter-clock` | not run yet |
+| [01](EXP-01-limiter-clock.md) | Read the clock once per rate-limit decision | `exp-01-limiter-clock` | kept: limiter 38-41% faster |
+| [02](EXP-02-pii-single-scan.md) | One raw-body scan when there is nothing to mask | `exp-02-pii-single-scan` | not merged: clean requests 46% faster, requests with personal data 75% slower |
+| [03](EXP-03-flat-vectors.md) | All cache vectors in one flat typed array | `exp-03-flat-vectors` | reverted: not faster (failed hypothesis) |
+| [04](EXP-04-sse-scan-index.md) | Stream unmasker walks text by position | `exp-04-sse-scan-index` | reverted: no difference; showed a few-percent shift in untouched code |
+| [05](EXP-05-semi-space.md) | 64 MB young generation for the gateway | `exp-05-semi-space` | reverted: no difference at 200 rps |
+| [06](EXP-06-batched-access-log.md) | Access-log lines written every 50 ms | `exp-06-batched-access-log` | reverted: no gain |
