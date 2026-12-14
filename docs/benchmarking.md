@@ -120,6 +120,24 @@ false-hit rate at that threshold. `bench/data/sample-pairs.jsonl` is a six-line 
 far too small to measure anything. The fake provider's embeddings only compare words, not meaning, so real numbers
 need a real embedding model.
 
+## Masking personal data
+
+How well the detectors find personal data, per kind:
+
+```bash
+node src/bin/pii-eval.ts --samples bench/data/pii-samples.jsonl
+```
+
+`bench/data/pii-samples.jsonl` is twenty hand-written lines that include hard cases on purpose (numbers written in
+words, obfuscated emails, version strings that look like IP addresses). It shows how to read the tool; published
+precision and recall need a larger labelled set.
+
+What masking costs per request and reply:
+
+```bash
+node bench/micro/pii.ts
+```
+
 ## Limiter micro-benchmark
 
 ```bash

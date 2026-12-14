@@ -10,6 +10,7 @@ import { CircuitBreaker } from "./breaker.ts";
 import type { CachedReply } from "./cache.ts";
 import type { GatewayConfig, ResilienceConfig, UpstreamName, UpstreamTarget } from "./config.ts";
 import { sendError } from "./errors.ts";
+import { SseUnmasker, unmaskBody } from "./pii.ts";
 import { RetryBudget } from "./retry-budget.ts";
 import { type Usage, UsageReader } from "./usage.ts";
 
@@ -30,6 +31,8 @@ export interface RequestState {
   usage: Usage | undefined;
   /** Called with a successful reply once it has arrived in full, to store it in the cache. */
   capture: ((reply: CachedReply) => void) | undefined;
+  /** Placeholders put into the request and their real values, to put back into the reply (ADR 0007). */
+  unmask: ReadonlyMap<string, string> | undefined;
 }
 
 /**
@@ -432,9 +435,17 @@ export class Forwarder {
       if (value === undefined || HOP_BY_HOP_HEADERS.has(name) || namedInConnection.has(name)) continue;
       responseHeaders[name] = value;
     }
-    res.writeHead(upstreamRes.statusCode ?? 502, responseHeaders);
-    // Send the headers now rather than with the first chunk, so a stream starts as early as the provider's does.
-    res.flushHeaders();
+    // With masking, the reply is rewritten on its way to the client, so its length changes.
+    const unmask = state.unmask !== undefined && state.unmask.size > 0 ? state.unmask : undefined;
+    const isStream = String(upstreamRes.headers["content-type"] ?? "").startsWith("text/event-stream");
+    if (unmask !== undefined) delete responseHeaders["content-length"];
+    // A whole reply being unmasked is sent at the end, with its new length; everything else starts now,
+    // so a stream starts as early as the provider's does.
+    const sendHeadersNow = unmask === undefined || isStream;
+    if (sendHeadersNow) {
+      res.writeHead(upstreamRes.statusCode ?? 502, responseHeaders);
+      res.flushHeaders();
+    }
     // Registered before the reply is piped on, so the counts are known before the client's reply closes.
     if (usageReader !== undefined) upstreamRes.on("end", () => (state.usage = usageReader.result()));
     // Keep a copy of a complete, uncompressed 200 reply for the cache, if it is small enough.
@@ -462,7 +473,32 @@ export class Forwarder {
       idleTimer.refresh();
       usageReader?.push(chunk);
     });
-    upstreamRes.pipe(res);
+    if (unmask === undefined) {
+      upstreamRes.pipe(res);
+    } else if (isStream) {
+      const unmasker = new SseUnmasker(unmask, surface);
+      upstreamRes.on("data", (chunk: Buffer) => {
+        const out = unmasker.push(chunk);
+        // The same backpressure pipe() would apply: pause the provider while the client catches up.
+        if (out.length > 0 && !res.write(out)) {
+          upstreamRes.pause();
+          res.once("drain", () => upstreamRes.resume());
+        }
+      });
+      upstreamRes.on("end", () => res.end(unmasker.end()));
+    } else {
+      const chunks: Buffer[] = [];
+      upstreamRes.on("data", (chunk: Buffer) => chunks.push(chunk));
+      upstreamRes.on("end", () => {
+        const body = unmaskBody(
+          Buffer.concat(chunks),
+          String(upstreamRes.headers["content-type"] ?? ""),
+          unmask,
+        );
+        res.writeHead(upstreamRes.statusCode ?? 502, { ...responseHeaders, "content-length": body.length });
+        res.end(body);
+      });
+    }
     upstreamRes.on("error", () => breakReply("upstream_broke"));
     // A reply counts as a success for the breaker only once it has arrived in full. Counting it at
     // the headers would reset the failure count every time, so a provider whose replies always

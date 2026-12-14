@@ -26,6 +26,7 @@ test("an empty config gets working defaults", () => {
       maxEntryBytes: 1024 * 1024,
       maxVectors: 20_000,
     },
+    pii: { mask: [] },
     maxConnections: 10_000,
     maxSocketsPerUpstream: 512,
     resilience: {
@@ -197,4 +198,11 @@ test("a cache entry cannot be larger than the whole cache", () => {
     () => validateConfig({ cache: { exact: true, maxBytes: 1000, maxEntryBytes: 2000 } }),
     /maxEntryBytes/,
   );
+});
+
+test("pii settings are checked", () => {
+  assert.deepEqual(validateConfig({}).pii, { mask: [] });
+  assert.deepEqual(validateConfig({ pii: { mask: ["email", "card"] } }).pii, { mask: ["email", "card"] });
+  assert.throws(() => validateConfig({ pii: { mask: ["names"] } }), /pii.mask/);
+  assert.throws(() => validateConfig({ pii: { mask: "email" } }), /pii.mask/);
 });
