@@ -35,7 +35,6 @@ export interface RequestState {
  */
 const FORWARDED_REQUEST_HEADERS = new Set([
   "accept",
-  "accept-encoding",
   "content-type",
   "user-agent",
   "x-request-id",
@@ -386,8 +385,9 @@ export class Forwarder {
     const status = upstreamRes.statusCode ?? 502;
     state.relayedStatus = status;
     // A copy of a successful reply's bytes is watched for the token counts the provider reports.
+    // An encoded (compressed) reply cannot be read without decoding it, so its usage is not looked for.
     const usageReader =
-      status >= 200 && status < 300
+      status >= 200 && status < 300 && upstreamRes.headers["content-encoding"] === undefined
         ? new UsageReader(String(upstreamRes.headers["content-type"] ?? ""), surface)
         : undefined;
     // If the provider's reply breaks off, break ours off too. Ending it cleanly
@@ -429,6 +429,8 @@ export class Forwarder {
     res.writeHead(upstreamRes.statusCode ?? 502, responseHeaders);
     // Send the headers now rather than with the first chunk, so a stream starts as early as the provider's does.
     res.flushHeaders();
+    // Registered before the reply is piped on, so the counts are known before the client's reply closes.
+    if (usageReader !== undefined) upstreamRes.on("end", () => (state.usage = usageReader.result()));
     upstreamRes.on("data", (chunk: Buffer) => {
       idleTimer.refresh();
       usageReader?.push(chunk);
@@ -442,8 +444,6 @@ export class Forwarder {
     if (!RETRYABLE_STATUSES.has(status)) {
       upstreamRes.on("end", () => provider.breaker.onSuccess());
     }
-    // Registered before the reply is piped on, so the counts are known before the client's reply closes.
-    if (usageReader !== undefined) upstreamRes.on("end", () => (state.usage = usageReader.result()));
     upstreamRes.on("close", () => {
       clearTimeout(idleTimer);
       if (!upstreamRes.complete) breakReply("upstream_broke");

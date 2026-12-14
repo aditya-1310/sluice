@@ -29,9 +29,11 @@ with no tricks to make it slow and none to make it fast. Later improvements are 
    provider is used).
 
 6. **Request headers are an allowlist; response headers are passed through except hop-by-hop ones.**
-   Forwarded: content type, accept, accept-encoding, user-agent, `x-request-id`, `idempotency-key`, the
+   Forwarded: content type, accept, user-agent, `x-request-id`, `idempotency-key`, the
    `anthropic-*` and `openai-*` version and beta headers, and the SDKs' `x-stainless-*` headers.
    Anything else from the client (cookies, forwarding headers) is dropped.
+   (`accept-encoding` was forwarded in the first version; since M3 it is not, so replies arrive uncompressed
+   and their token usage can be read. See ADR 0005.)
 
 7. **Errors the gateway itself produces use the shape of the surface they occur on**, so client SDKs can
    read them: OpenAI-style on the openai paths, Anthropic-style on the anthropic paths.

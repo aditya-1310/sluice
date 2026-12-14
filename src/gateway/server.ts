@@ -148,6 +148,8 @@ export async function startGateway(config: GatewayConfig, options: GatewayOption
       return;
     }
 
+    // The client may have left during the upload; then nothing is admitted, so nothing needs settling.
+    if (res.destroyed) return;
     const { model, maxOutputTokens } = inspectRequest(body);
     const estimate = estimateTokens(body, maxOutputTokens);
     const keyId = state.keyId;
