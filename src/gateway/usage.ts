@@ -15,8 +15,9 @@ export interface Usage {
 /** A whole JSON reply larger than this is not kept in memory just to find its usage. */
 const MAX_JSON_BYTES = 4 * 1024 * 1024;
 
+/** A token count: a whole number no provider would exceed. Anything else is not trusted. */
 const count = (value: unknown): number | undefined =>
-  Number.isInteger(value) && (value as number) >= 0 ? (value as number) : undefined;
+  Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined;
 
 type Json = Record<string, unknown>;
 const asJson = (value: unknown): Json | undefined =>
@@ -74,6 +75,8 @@ export class UsageReader {
   #jsonBytes = 0;
   readonly #sse = new SseParser();
   #streamed: Partial<Usage> = {};
+  /** Anthropic's final output count only arrives in message_delta; a stream without one is incomplete. */
+  #sawMessageDelta = false;
   #openaiStreamUsage: Usage | undefined;
 
   constructor(contentType: string, surface: UpstreamName) {
@@ -100,13 +103,19 @@ export class UsageReader {
       }
       if (event === undefined) continue;
       if (this.#surface === "openai") {
-        if (event.usage !== undefined && event.usage !== null)
-          this.#openaiStreamUsage = openaiUsage(event.usage);
+        const usage =
+          event.usage === undefined || event.usage === null ? undefined : openaiUsage(event.usage);
+        if (usage !== undefined) this.#openaiStreamUsage = usage;
       } else if (event.type === "message_start") {
-        Object.assign(this.#streamed, anthropicUsage(asJson(event.message)?.usage));
+        // Its output count is a placeholder (usually 1); the real one comes in message_delta.
+        const { outputTokens: _placeholder, ...inputSide } =
+          anthropicUsage(asJson(event.message)?.usage) ?? {};
+        Object.assign(this.#streamed, inputSide);
       } else if (event.type === "message_delta") {
         // The output count in message_delta is the final total, not an increment.
-        Object.assign(this.#streamed, anthropicUsage(event.usage));
+        const delta = anthropicUsage(event.usage);
+        if (delta?.outputTokens !== undefined) this.#sawMessageDelta = true;
+        Object.assign(this.#streamed, delta);
       }
     }
   }
@@ -114,7 +123,8 @@ export class UsageReader {
   /** The reported usage, or undefined when the reply did not report it in a form that can be trusted. */
   result(): Usage | undefined {
     if (this.#kind === "sse") {
-      return this.#surface === "openai" ? this.#openaiStreamUsage : complete(this.#streamed);
+      if (this.#surface === "openai") return this.#openaiStreamUsage;
+      return this.#sawMessageDelta ? complete(this.#streamed) : undefined;
     }
     if (this.#kind !== "json" || this.#jsonBytes > MAX_JSON_BYTES) return undefined;
     let reply: Json | undefined;
