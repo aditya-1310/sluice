@@ -28,10 +28,14 @@ different answers together. Failures after that point break the client's reply (
 
 4. **How many retries: an attempt limit and a retry budget.**
    - At most `maxAttempts` (default 3) tries per request.
-   - Retries also draw from a shared budget that grows by 0.1 for every new request and holds at most 100.
-     During an outage, when every request fails, this caps retries at about 10% extra load instead of tripling
-     the traffic to a provider that is already struggling. A floor of 10 retries per second keeps the budget
-     usable at low traffic.
+   - A second try at a provider the request has already used draws from a shared budget that grows by 0.1
+     for every new request and holds at most 100. During an outage, when every request fails, this caps the
+     extra load on the failing provider at about 10% instead of tripling the traffic to a provider that is
+     already struggling. A floor of 10 retries per second keeps the budget usable at low traffic.
+   - Moving to a provider the request has not tried yet is free. It adds no load to the failing provider.
+     The first version charged these moves to the budget as well, and the chaos run showed the cost: with the
+     primary dead and no breaker, only about a third of requests reached the healthy backup, because the
+     budget ran dry within seconds.
    - A dead pooled connection is the exception. If a request fails on a connection that was being reused and no
      response arrived, the provider most likely closed the idle connection just as it was picked. That attempt
      is retried once, at once, on a fresh connection, without using the budget. This closes the gap noted in ADR 0003.

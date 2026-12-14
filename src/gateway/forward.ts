@@ -142,10 +142,18 @@ export class Forwarder {
     /** Earliest moment each provider may be asked again, from its Retry-After. */
     const notBefore = new Map<Provider, number>();
 
-    const canRetry = () =>
-      state.attempts < this.#settings.maxAttempts &&
-      providers.some((p) => !excluded.has(p) && p.breaker.available()) &&
-      this.#budget.tryWithdraw();
+    /**
+     * The provider for the next attempt, or undefined when the request should stop. A first try
+     * at a provider this request has not used is free: it adds no load to a provider that is
+     * already failing. Only a second try at the same provider is paid from the shared budget.
+     */
+    const nextProvider = (): Provider | undefined => {
+      if (state.attempts >= this.#settings.maxAttempts) return undefined;
+      const next = this.#choose(providers, triesOn, excluded);
+      if (next === undefined || (triesOn.get(next) ?? 0) === 0 || this.#budget.tryWithdraw()) return next;
+      next.breaker.release();
+      return undefined;
+    };
 
     let provider = this.#choose(providers, triesOn, excluded);
     if (provider === undefined) {
@@ -187,7 +195,7 @@ export class Forwarder {
       }
       if (outcome.kind === "failed") {
         provider.breaker.onFailure();
-        const next = canRetry() ? this.#choose(providers, triesOn, excluded) : undefined;
+        const next = nextProvider();
         if (next !== undefined) {
           provider = next;
           continue;
@@ -211,7 +219,7 @@ export class Forwarder {
         } else {
           provider.breaker.onFailure();
         }
-        const next = canRetry() ? this.#choose(providers, triesOn, excluded) : undefined;
+        const next = nextProvider();
         if (next !== undefined) {
           // Read and drop this answer so its connection can be reused.
           outcome.upstreamRes.resume();
