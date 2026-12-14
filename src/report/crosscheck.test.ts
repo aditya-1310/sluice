@@ -4,7 +4,7 @@ import type { Result } from "../loadgen/result.ts";
 import { summarize } from "../stats/summary.ts";
 import { type AutocannonResult, crossCheck } from "./crosscheck.ts";
 
-function ours(p50Us: number, p99Us: number, overrides: Partial<Result> = {}): Result {
+function ours(p50Us: number, p90Us: number, overrides: Partial<Result> = {}): Result {
   const flat = summarize([1000]);
   return {
     schemaVersion: 1,
@@ -44,16 +44,16 @@ function ours(p50Us: number, p99Us: number, overrides: Partial<Result> = {}): Re
     achievedRps: 200,
     peakInFlight: 30,
     ttftUs: flat,
-    totalUs: { ...flat, count: 6000, p50Us, p99Us },
+    totalUs: { ...flat, count: 6000, p50Us, p90Us, p99Us: p90Us + 4_000 },
     schedLagUs: flat,
     loopDelayMs: { p50: 0, p99: 1, max: 2 },
     ...overrides,
   };
 }
 
-function theirs(p50: number, p99: number, overrides: Partial<AutocannonResult> = {}): AutocannonResult {
+function theirs(p50: number, p90: number, overrides: Partial<AutocannonResult> = {}): AutocannonResult {
   return {
-    latency: { p50, p99, totalCount: 6000 },
+    latency: { p50, p90, p99: p90 + 9, totalCount: 6000 },
     requests: { total: 6000 },
     "2xx": 6000,
     non2xx: 0,
@@ -63,21 +63,29 @@ function theirs(p50: number, p99: number, overrides: Partial<AutocannonResult> =
   };
 }
 
-test("the tools agree when both percentiles are inside the tolerance", () => {
+test("the tools agree when the median and the 90th percentile are inside the tolerance", () => {
   const check = crossCheck(ours(146_400, 149_800), theirs(146, 151));
   assert.equal(check.pass, true);
   assert.match(check.table, /\| total p50 \| 146\.40 \| 146 \| 0\.40 \| 2 \| agree \|/);
-  assert.match(check.table, /\| total p99 \| 149\.80 \| 151 \| -1\.20 \| 5 \| agree \|/);
+  assert.match(check.table, /\| total p90 \| 149\.80 \| 151 \| -1\.20 \| 5 \| agree \|/);
 });
 
-test("the tools disagree when either percentile is outside the tolerance", () => {
-  const check = crossCheck(ours(150_100, 149_800), theirs(146, 151));
-  assert.equal(check.pass, false);
-  assert.match(check.table, /\| total p50 \| 150\.10 \| 146 \| 4\.10 \| 2 \| DISAGREE \|/);
+test("the 99th percentile is shown but not judged", () => {
+  // With a few hundred one-at-a-time samples, p99 is the third or fourth slowest request.
+  const check = crossCheck(ours(146_400, 149_800), theirs(146, 151));
+  assert.equal(check.pass, true, "a p99 gap of 6.2 ms must not fail the check");
+  assert.match(check.table, /\| total p99 \| 153\.80 \| 160 \| -6\.20 \| - \| not judged \|/);
+});
+
+test("the tools disagree when either judged percentile is outside the tolerance", () => {
+  const median = crossCheck(ours(150_100, 149_800), theirs(146, 151));
+  assert.equal(median.pass, false);
+  assert.match(median.table, /\| total p50 \| 150\.10 \| 146 \| 4\.10 \| 2 \| DISAGREE \|/);
+  assert.equal(crossCheck(ours(146_400, 158_000), theirs(146, 151)).pass, false);
 });
 
 test("a custom tolerance is honoured", () => {
-  assert.equal(crossCheck(ours(150_100, 149_800), theirs(146, 151), { p50Ms: 5, p99Ms: 5 }).pass, true);
+  assert.equal(crossCheck(ours(150_100, 149_800), theirs(146, 151), { p50Ms: 5, p90Ms: 5 }).pass, true);
 });
 
 test("a comparison is refused unless both runs were clean and comparable", () => {
@@ -94,6 +102,6 @@ test("a comparison is refused unless both runs were clean and comparable", () =>
 
 test("back-filled autocannon latencies are refused", () => {
   // With a rate set and coordinated-omission correction on, autocannon adds synthetic samples.
-  const backfilled = theirs(83, 186, { latency: { p50: 83, p99: 186, totalCount: 49_446 } });
+  const backfilled = theirs(83, 149, { latency: { p50: 83, p90: 149, p99: 186, totalCount: 49_446 } });
   assert.throws(() => crossCheck(ours(146_000, 150_000), backfilled), /synthetic/);
 });
