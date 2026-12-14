@@ -68,3 +68,11 @@ test("estimates and unpriced models are counted but called out, never mixed in s
   assert.match(table, /2 with no price/);
   assert.match(table, /1 ended at a different provider than the one tried first/);
 });
+
+test("a model name that matches a built-in object property is just an unpriced model", () => {
+  const table = usageTable(
+    [entry({ model: "constructor", inputTokens: 5 }), entry({ model: "toString", inputTokens: 5 })],
+    prices,
+  );
+  assert.match(table, /2 with no price/);
+});

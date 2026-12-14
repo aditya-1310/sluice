@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { gzipSync } from "node:zlib";
 import { runScenario } from "../loadgen/runner.ts";
 import { validateScenario } from "../loadgen/scenario.ts";
 import { validateProfile } from "../mockllm/profile.ts";
@@ -206,4 +207,43 @@ test("billing check: under injected faults the ledger matches what the provider 
     mock.ledger.entries().some((e) => e.status !== 200),
     "faults really were injected",
   );
+});
+
+test("replies are fetched uncompressed so their usage can be read", async () => {
+  const ledgerPath = newLedgerPath();
+  const provider = await withUsage(10, 4);
+  const rig = await gatewayFor({
+    upstreams: { openai: { name: "p", baseUrl: provider.url, apiKeyEnv: null } },
+    resilience: fast,
+    ledgerPath,
+  });
+  const res = await fetch(`${rig.gateway.url}/v1/chat/completions`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${rig.key}`, "accept-encoding": "gzip, br" },
+    body: "{}",
+  });
+  await res.text();
+  await rig.gateway.close();
+  assert.equal(
+    provider.seen[0]?.headers["accept-encoding"],
+    undefined,
+    "the client's encoding wish is not passed on",
+  );
+  assert.equal(readLedger(ledgerPath)[0]?.source, "provider");
+});
+
+test("a provider that compresses anyway is recorded as an estimate, not misread", async () => {
+  const ledgerPath = newLedgerPath();
+  const provider = await upstream((res) => {
+    res.writeHead(200, { "content-type": "application/json", "content-encoding": "gzip" });
+    res.end(gzipSync(JSON.stringify({ usage: { prompt_tokens: 10, completion_tokens: 4 } })));
+  });
+  const rig = await gatewayFor({
+    upstreams: { openai: { name: "p", baseUrl: provider.url, apiKeyEnv: null } },
+    resilience: fast,
+    ledgerPath,
+  });
+  await (await rig.post()).arrayBuffer();
+  await rig.gateway.close();
+  assert.equal(readLedger(ledgerPath)[0]?.source, "estimate");
 });

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -66,4 +66,22 @@ test("an existing ledger is appended to", async () => {
 
 test("a ledger path that cannot be written stops the writer at once", () => {
   assert.throws(() => new LedgerWriter(join(dir, "no-such-dir", "ledger.jsonl")), /ENOENT/);
+});
+
+test("a failed write neither crashes the process nor loses the entries; they are written once it works again", async () => {
+  const path = join(dir, "flaky.jsonl");
+  const errors: unknown[] = [];
+  const ledger = new LedgerWriter(path, 60_000, (error) => errors.push(error));
+  rmSync(path);
+  mkdirSync(path); // the ledger path is now a directory, so appending fails
+  ledger.record(entry("kept"));
+  await ledger.flush();
+  assert.equal(errors.length, 1, "the failure is reported");
+  rmSync(path, { recursive: true });
+  ledger.record(entry("after"));
+  await ledger.close();
+  assert.deepEqual(
+    lines(path).map((l) => JSON.parse(l).requestId),
+    ["kept", "after"],
+  );
 });

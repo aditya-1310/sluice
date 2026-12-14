@@ -112,3 +112,25 @@ test("the token estimate is a quarter of the request bytes plus the output cap",
   assert.equal(estimateTokens(Buffer.alloc(401), 0), 101);
   assert.equal(estimateTokens(Buffer.alloc(0), 0), 0);
 });
+
+test("an Anthropic stream that never sends message_delta is not trusted", () => {
+  const onlyStart =
+    'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":25,"output_tokens":1}}}\n\n' +
+    'event: message_stop\ndata: {"type":"message_stop"}\n\n';
+  assert.equal(readAll("text/event-stream", "anthropic", onlyStart), undefined);
+});
+
+test("numbers no provider would send are not trusted", () => {
+  assert.equal(
+    readAll("application/json", "openai", '{"usage":{"prompt_tokens":1e300,"completion_tokens":1}}'),
+    undefined,
+  );
+  assert.deepEqual(inspectRequest(Buffer.from('{"max_tokens":1e300}')), { model: null, maxOutputTokens: 0 });
+});
+
+test("a malformed usage chunk does not erase a good one seen earlier", () => {
+  const stream =
+    'data: {"choices":[],"usage":{"prompt_tokens":7,"completion_tokens":2}}\n\n' +
+    'data: {"choices":[],"usage":{"prompt_tokens":"x"}}\n\ndata: [DONE]\n\n';
+  assert.equal(readAll("text/event-stream", "openai", stream)?.outputTokens, 2);
+});
