@@ -68,6 +68,23 @@ between the two sides of a pair, because then the two runs did not do the same w
 Read the table against the noise floor: an added latency smaller than the spread between identical runs
 is not a finding.
 
+## Behaviour under failure (chaos runs)
+
+```bash
+bench/run-chaos.sh
+```
+
+Starts two fake providers (a misbehaving primary and a healthy backup) and runs the chaos scenario through
+the gateway with different resilience settings, restarting the gateway for each so no state carries over:
+
+- **Flaky primary** (10% errors, 5% rate limits, 5% three-second stalls, 2% streams that hang):
+  no retries, retries against the primary only, and retries with the backup.
+- **Dead primary** (every request stalls for 20 s): backup without a circuit breaker, and with one.
+
+Takes about seven minutes and writes `results/m2/<time>-chaos/` with every run, the gateway config and access log
+per setting, and two tables. The last column, provider requests per client request, is the extra load the
+settings put on providers.
+
 ## Checking a run before trusting it
 
 Every result file reports on the load generator itself. Throw the run away if:
