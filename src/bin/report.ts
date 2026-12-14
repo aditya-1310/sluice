@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { loadConfig } from "../gateway/config.ts";
 import type { LedgerEntry } from "../gateway/ledger.ts";
 import type { Result } from "../loadgen/result.ts";
 import { chaosTable } from "../report/chaos.ts";
 import { compareSamples } from "../report/compare.ts";
 import { type AutocannonResult, crossCheck } from "../report/crosscheck.ts";
-import { overheadTable } from "../report/overhead.ts";
+import { overheadSamples, overheadTable } from "../report/overhead.ts";
 import { noiseTable, summaryTable } from "../report/report.ts";
 import { usageTable } from "../report/usage.ts";
 
@@ -16,6 +16,7 @@ const usage = `usage:
   node src/bin/report.ts overhead <direct-1.json> <gateway-1.json> [<direct-2.json> <gateway-2.json> ...]
   node src/bin/report.ts usage <ledger.jsonl> <gateway-config.json>
   node src/bin/report.ts compare <before-samples.json> <after-samples.json>
+  node src/bin/report.ts overhead-samples <out.json> <direct-1.json> <gateway-1.json> [...]
   node src/bin/report.ts chaos <title> <label> <result.json> <provider-requests> [<label> <result.json> <provider-requests> ...]`;
 
 const [command, ...files] = process.argv.slice(2);
@@ -96,6 +97,19 @@ if (command === "chaos" && files.length >= 4 && (files.length - 1) % 3 === 0) {
     });
   }
   console.log(chaosTable(title, rows));
+  process.exit(0);
+}
+if (command === "overhead-samples" && files.length >= 3 && files.length % 2 === 1) {
+  // The added latency of each pair, saved in the format `compare` reads.
+  const [out, ...pairs] = files as [string, ...string[]];
+  const runs = pairs.map((file) => readJson(file) as Result);
+  const cases = overheadSamples(
+    runs.filter((_, i) => i % 2 === 0),
+    runs.filter((_, i) => i % 2 === 1),
+  );
+  const first = runs[0] as Result;
+  const file = { node: first.env.nodeVersion, commit: first.env.commit, unit: "ms added", cases };
+  writeFileSync(out, `${JSON.stringify(file, null, 2)}\n`);
   process.exit(0);
 }
 if (command === "overhead" && files.length >= 2 && files.length % 2 === 0) {
