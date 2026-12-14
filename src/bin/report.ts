@@ -54,7 +54,7 @@ if (command === "compare" && files.length === 2) {
       const c = compareSamples(b, a);
       const pct = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
       const p = c.p < 0.001 ? "<0.001" : c.p.toFixed(3);
-      return `| ${name} | ${b.length} / ${a.length} | ${c.beforeMedian.toFixed(1)} | ${c.afterMedian.toFixed(1)} | ${pct(c.relativeChange)} | ${c.low.toFixed(1)} to ${c.high.toFixed(1)} | ${p} | ${c.verdict} |`;
+      return `| ${name} | ${b.length} / ${a.length} | ${c.beforeMedian.toFixed(2)} | ${c.afterMedian.toFixed(2)} | ${pct(c.relativeChange)} | ${c.low.toFixed(2)} to ${c.high.toFixed(2)} | ${p} | ${c.verdict} |`;
     });
   const short = (commit: string | undefined) => (commit ?? "unknown").slice(0, 10);
   console.log(
