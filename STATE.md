@@ -2,7 +2,7 @@
 
 Any session or model resuming this work reads this file first. Update it at the end of every step, then commit and push.
 
-Last updated: 2026-12-14 14:30 IST
+Last updated: 2026-12-14 15:30 IST
 
 ## Phase
 
@@ -35,7 +35,7 @@ Next: milestone M0 in PLAN.md (in progress on branch `m0-foundations`).
 
 ## Milestone M0 (branch `m0-foundations`)
 
-Built and tested (53 tests pass on Windows and on Linux in WSL2):
+Built and tested (63 tests pass on Windows and on Linux in WSL2):
 - [x] Node project: strict TypeScript, Biome, `npm run check`
 - [x] `mockllm`: scripted timing, fault injection, usage ledger, deterministic per request id
 - [x] `loadgen`: open loop, latency from intended send time, failure kinds, self-monitoring
@@ -43,13 +43,15 @@ Built and tested (53 tests pass on Windows and on Linux in WSL2):
 - [x] `bench/run-aa.sh`, ADR 0001, `docs/benchmarking.md`, study guide `docs/study/M0-measuring-instruments.md`
 - [x] Short end-to-end smoke run on Linux (results deliberately not kept)
 
+Review: a second agent reviewed the whole branch. Its findings (unreachable 413, error frames counted as success,
+first token counted on the role-only chunk, result files marking runs dirty, run script with no startup checks,
+zeros printed for runs with no successes) are fixed, each with a test. 63 tests pass on Windows and Linux.
+
 Still open before M0 is done:
-1. [ ] **Owner:** grant the GitHub login the `workflow` scope so the CI file can be pushed: `gh auth refresh -h github.com -s workflow`.
-       Until then the CI commit waits on the local branch `ci-workflow` (cherry-pick it onto the milestone branch afterwards).
-2. [ ] **Owner:** run the noise floor in WSL as described in `docs/benchmarking.md` and commit the result folder unchanged.
-3. [ ] Cross-check loadgen against an established tool on a non-streaming run. Needs the owner's OK to add `autocannon` as a dev dependency.
-4. [ ] Second-agent review findings addressed; pull request merged; tag `m0`.
-5. [ ] Animated explainer for M0 (open loop versus closed loop).
+1. [ ] **Owner:** run the noise floor in WSL as described in `docs/benchmarking.md` and commit the result folder unchanged.
+2. [ ] Cross-check loadgen against an established tool on a non-streaming run. Needs the owner's OK to add `autocannon` as a dev dependency.
+3. [ ] Pull request merged (after the owner has looked at it); tag `m0`.
+4. [ ] Animated explainer for M0 (open loop versus closed loop).
 
 Then: milestone M1 (honest v0 proxy and baseline).
 
