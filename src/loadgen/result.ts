@@ -4,8 +4,10 @@ import type { Scenario } from "./scenario.ts";
 
 /**
  * How one request ended. Only "ok" requests contribute latency samples.
- * "connect_error" means the request failed before any response headers arrived
- * (refused, reset, DNS). "stream_truncated" means a 200 reply started but did not finish.
+ * - no_response: failed before any response headers arrived (refused, reset, DNS).
+ * - stream_truncated: a 200 reply started but the connection broke before its end.
+ * - bad_reply: a complete 200 reply that was not a usable answer (an error frame, invalid JSON, no content).
+ * - dropped: never sent, because the in-flight cap was reached.
  */
 export const OUTCOMES = [
   "ok",
@@ -13,8 +15,9 @@ export const OUTCOMES = [
   "http_5xx",
   "http_other",
   "timeout",
-  "connect_error",
+  "no_response",
   "stream_truncated",
+  "bad_reply",
   "dropped",
 ] as const;
 export type Outcome = (typeof OUTCOMES)[number];

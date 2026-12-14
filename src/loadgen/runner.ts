@@ -24,6 +24,30 @@ function requestBody(scenario: Scenario): Buffer {
   );
 }
 
+/** What one stream event means for the measurement. */
+function classifyStreamEvent(event: string): "content" | "other" | "bad" {
+  if (event === "") return "other";
+  let chunk: { error?: unknown; choices?: { delta?: { content?: unknown } }[] } | null;
+  try {
+    chunk = JSON.parse(event);
+  } catch {
+    return "bad";
+  }
+  if (typeof chunk !== "object" || chunk === null || chunk.error !== undefined) return "bad";
+  // Providers open a stream with a chunk that only names the role. That is not a token.
+  const content = chunk.choices?.[0]?.delta?.content;
+  return typeof content === "string" && content !== "" ? "content" : "other";
+}
+
+function isChatCompletion(body: Buffer): boolean {
+  try {
+    const reply: { error?: unknown; choices?: unknown } | null = JSON.parse(body.toString("utf8"));
+    return reply?.error === undefined && Array.isArray(reply?.choices) && reply.choices.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 function outcomeForStatus(status: number): Outcome {
   if (status === 429) return "http_429";
   if (status >= 500) return "http_5xx";
@@ -61,6 +85,7 @@ export async function runScenario(scenario: Scenario): Promise<Result> {
   /** Sends request `i`. Resolves when it has finished in any way; never rejects. */
   const send = (i: number, intendedAt: number) =>
     new Promise<void>((resolve) => {
+      let deadline: NodeJS.Timeout | undefined;
       let responseStarted = false;
       const finish = (outcome: Outcome, firstTokenAt = 0) => {
         if (outcomes[i] !== undefined) return;
@@ -74,22 +99,34 @@ export async function runScenario(scenario: Scenario): Promise<Result> {
         resolve();
       };
 
-      lagUs[i] = (performance.now() - intendedAt) * 1000;
-      const req = transport.request(target, {
-        method: "POST",
-        agent,
-        headers: {
-          "content-type": "application/json",
-          "content-length": body.length,
-          "x-request-id": `${scenario.seed}-${i}`,
+      const lagMs = performance.now() - intendedAt;
+      lagUs[i] = lagMs * 1000;
+      let req: http.ClientRequest;
+      try {
+        req = transport.request(target, {
+          method: "POST",
+          agent,
+          headers: {
+            "content-type": "application/json",
+            "content-length": body.length,
+            "x-request-id": `${scenario.seed}-${i}`,
+          },
+        });
+      } catch {
+        // Node refuses some requests outright, for example an invalid header value.
+        finish("no_response");
+        return;
+      }
+      // The deadline counts from the intended send time, like every other measurement.
+      deadline = setTimeout(
+        () => {
+          finish("timeout");
+          req.destroy();
         },
-      });
-      const deadline = setTimeout(() => {
-        finish("timeout");
-        req.destroy();
-      }, scenario.timeoutMs);
+        Math.max(0, scenario.timeoutMs - lagMs),
+      );
 
-      req.on("error", () => finish(responseStarted ? "stream_truncated" : "connect_error"));
+      req.on("error", () => finish(responseStarted ? "stream_truncated" : "no_response"));
       req.on("response", (res) => {
         responseStarted = true;
         const status = res.statusCode ?? 0;
@@ -98,21 +135,41 @@ export async function runScenario(scenario: Scenario): Promise<Result> {
           res.on("close", () => finish(outcomeForStatus(status)));
           return;
         }
-        // Without streaming, the headers are the first sign of the reply.
-        let firstTokenAt = scenario.stream ? -1 : performance.now();
-        let sawEnd = !scenario.stream;
-        const parser = scenario.stream ? new SseParser() : undefined;
-        res.on("data", (chunk: Buffer) => {
-          if (parser === undefined) return;
-          for (const event of parser.push(chunk)) {
-            if (event === "[DONE]") sawEnd = true;
-            else if (firstTokenAt < 0) firstTokenAt = performance.now();
-          }
-        });
-        res.on("end", () => finish(sawEnd && firstTokenAt >= 0 ? "ok" : "stream_truncated", firstTokenAt));
         res.on("error", () => finish("stream_truncated"));
         // "close" also follows a clean "end"; by then finish() has already run and ignores this call.
         res.on("close", () => finish("stream_truncated"));
+
+        if (!scenario.stream) {
+          // Without streaming, the headers are the first sign of the reply.
+          const headersAt = performance.now();
+          const chunks: Buffer[] = [];
+          res.on("data", (chunk: Buffer) => chunks.push(chunk));
+          res.on("end", () =>
+            finish(isChatCompletion(Buffer.concat(chunks)) ? "ok" : "bad_reply", headersAt),
+          );
+          return;
+        }
+
+        const parser = new SseParser();
+        let firstTokenAt = -1;
+        let sawDone = false;
+        let sawBadEvent = false;
+        res.on("data", (chunk: Buffer) => {
+          for (const event of parser.push(chunk)) {
+            if (event === "[DONE]") {
+              sawDone = true;
+              continue;
+            }
+            const kind = classifyStreamEvent(event);
+            if (kind === "bad") sawBadEvent = true;
+            else if (kind === "content" && firstTokenAt < 0) firstTokenAt = performance.now();
+          }
+        });
+        res.on("end", () => {
+          if (!sawDone) finish("stream_truncated");
+          else if (sawBadEvent || firstTokenAt < 0) finish("bad_reply");
+          else finish("ok", firstTokenAt);
+        });
       });
       req.end(body);
     });
