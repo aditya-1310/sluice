@@ -44,16 +44,20 @@ function sendJson(
 
 const errorBody = (type: string, message: string) => ({ error: { type, message } });
 
-/** Reads the request body, or returns undefined when it is larger than the limit. */
+/**
+ * Reads the request body, or returns undefined when it is larger than the limit.
+ * Past the limit it keeps reading but stops storing: the client only sees the
+ * 413 if its upload is allowed to finish. Cutting the upload short would
+ * reset the connection instead.
+ */
 async function readBody(req: IncomingMessage): Promise<Buffer | undefined> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) return undefined;
-    chunks.push(chunk);
+    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
   }
-  return Buffer.concat(chunks);
+  return size > MAX_BODY_BYTES ? undefined : Buffer.concat(chunks);
 }
 
 /**
@@ -81,11 +85,18 @@ function streamChunk(model: string, delta: Record<string, string>, finishReason:
   return `data: ${JSON.stringify(chunk)}\n\n`;
 }
 
+/** Message content is either a string or a list of parts, of which only the text parts carry tokens. */
 function promptTokensOf(messages: unknown[]): number {
   let total = 0;
   for (const message of messages) {
     const content = (message as { content?: unknown } | null)?.content;
-    if (typeof content === "string") total += countTokens(content);
+    if (typeof content === "string") {
+      total += countTokens(content);
+    } else if (Array.isArray(content)) {
+      for (const part of content as { type?: unknown; text?: unknown }[]) {
+        if (part?.type === "text" && typeof part.text === "string") total += countTokens(part.text);
+      }
+    }
   }
   return total;
 }
@@ -162,6 +173,7 @@ export async function startMockServer(
         const tokensToSend = hang ? script.hangAfter : script.outputTokens;
         for (let i = 0; i < tokensToSend; i++) {
           // Each token is timed from the first one, so small timer errors do not add up.
+          clientGone.signal.throwIfAborted();
           if (i > 0) await sleepUntil(firstTokenAt + i * script.tokenIntervalMs, clientGone.signal);
           res.write(
             streamChunk(model, i === 0 ? { role: "assistant", content: "tok " } : { content: "tok " }, null),
@@ -169,6 +181,7 @@ export async function startMockServer(
           tokensSent++;
         }
         if (!hang) {
+          clientGone.signal.throwIfAborted();
           res.write(streamChunk(model, {}, "stop"));
           if (request.stream_options?.include_usage === true) {
             const usageChunk = {
