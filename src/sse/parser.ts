@@ -19,11 +19,13 @@ export class SseParser {
   #dataLines: string[] = [];
 
   push(chunk: Uint8Array | string): string[] {
+    // Text held back from earlier pushes contains no newline, so only the new text needs searching.
+    const searchFrom = this.#partialLine.length;
     this.#partialLine += typeof chunk === "string" ? chunk : this.#decoder.write(chunk);
     const events: string[] = [];
     let lineStart = 0;
     for (
-      let newline = this.#partialLine.indexOf("\n", lineStart);
+      let newline = this.#partialLine.indexOf("\n", searchFrom);
       newline >= 0;
       newline = this.#partialLine.indexOf("\n", lineStart)
     ) {
@@ -39,6 +41,9 @@ export class SseParser {
         }
       } else if (line.startsWith("data:")) {
         this.#dataLines.push(line.startsWith("data: ") ? line.slice(6) : line.slice(5));
+      } else if (line === "data") {
+        // A field name with no colon has an empty value.
+        this.#dataLines.push("");
       }
       // Comments (":...") and other fields (event:, id:, retry:) are ignored.
     }
