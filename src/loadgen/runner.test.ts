@@ -211,5 +211,8 @@ test("extra headers are sent with every request and stay out of the result", asy
   });
   assert.deepEqual(result.outcomes, { ok: 10 });
   assert.deepEqual(new Set(seen), new Set(["Bearer sk-test-only"]));
-  assert.ok(!JSON.stringify(result).includes("sk-test-only"), "a key must never be written into a result file");
+  assert.ok(
+    !JSON.stringify(result).includes("sk-test-only"),
+    "a key must never be written into a result file",
+  );
 });
