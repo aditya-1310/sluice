@@ -70,7 +70,8 @@ test("sending is open loop: slow replies do not delay later requests", async () 
   const result = await runScenario(scenario(mock, { rate: 40, durationS: 0.5 }));
   assert.equal(result.scheduled, 20);
   assert.deepEqual(result.outcomes, { ok: 20 });
-  assert.ok(result.peakInFlight >= 15, `only ${result.peakInFlight} requests were ever in flight together`);
+  // Steady state is rate x reply time = 40/s x 0.3 s = 12 in flight. A closed loop would never exceed 1.
+  assert.ok(result.peakInFlight >= 10, `only ${result.peakInFlight} requests were ever in flight together`);
   assert.ok(result.schedLagUs.p99Us < 100_000, `p99 scheduling lag ${result.schedLagUs.p99Us} us`);
   assert.ok(result.wallS < 2, `run took ${result.wallS} s; a closed loop would take 6 s`);
 });
