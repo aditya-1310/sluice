@@ -19,8 +19,8 @@ export class TokenBucket {
     this.#refilledAt = now();
   }
 
-  #refill(): void {
-    const now = this.#now();
+  /** Methods take an optional time so that one decision touching several buckets reads the clock once. */
+  #refill(now: number): void {
     this.#level = Math.min(
       this.#perMinute,
       this.#level + ((now - this.#refilledAt) * this.#perMinute) / 60_000,
@@ -28,36 +28,36 @@ export class TokenBucket {
     this.#refilledAt = now;
   }
 
-  level(): number {
-    this.#refill();
+  level(at: number = this.#now()): number {
+    this.#refill(at);
     return this.#level;
   }
 
   /** Takes `amount` only if it is all there. */
-  tryTake(amount: number): boolean {
-    this.#refill();
+  tryTake(amount: number, at: number = this.#now()): boolean {
+    this.#refill(at);
     if (this.#level < amount - EPSILON) return false;
     this.#level -= amount;
     return true;
   }
 
   /** Takes `amount` as long as the bucket is not already in debt, even if that puts it in debt. */
-  takeOnCredit(amount: number): boolean {
-    this.#refill();
+  takeOnCredit(amount: number, at: number = this.#now()): boolean {
+    this.#refill(at);
     if (this.#level <= 0) return false;
     this.#level -= amount;
     return true;
   }
 
   /** Gives back (positive) or charges (negative) after the fact. Never above the allowance. */
-  adjust(delta: number): void {
-    this.#refill();
+  adjust(delta: number, at: number = this.#now()): void {
+    this.#refill(at);
     this.#level = Math.min(this.#perMinute, this.#level + delta);
   }
 
   /** Milliseconds until the level reaches `target`, rounded up; 0 if it already has. */
-  msUntil(target: number): number {
-    this.#refill();
+  msUntil(target: number, at: number = this.#now()): number {
+    this.#refill(at);
     if (this.#level >= target - EPSILON) return 0;
     return Math.ceil(((target - this.#level) * 60_000) / this.#perMinute);
   }
@@ -83,8 +83,10 @@ const ANY_TOKENS = 0.000001;
  */
 export class RateLimiter {
   readonly #buckets = new Map<string, { rpm?: TokenBucket; tpm?: TokenBucket }>();
+  readonly #now: () => number;
 
   constructor(keys: readonly KeyLimits[], now: () => number = () => performance.now()) {
+    this.#now = now;
     for (const { id, rpm, tpm } of keys) {
       if (rpm === null && tpm === null) continue;
       this.#buckets.set(id, {
@@ -97,15 +99,16 @@ export class RateLimiter {
   admit(keyId: string, estimatedTokens: number): Admission {
     const buckets = this.#buckets.get(keyId);
     if (buckets === undefined) return { ok: true };
+    const at = this.#now();
     // Both limits are checked before either is charged, so a refused request costs nothing.
-    if (buckets.rpm !== undefined && buckets.rpm.level() < 1 - EPSILON) {
-      return { ok: false, limit: "rpm", retryAfterMs: buckets.rpm.msUntil(1) };
+    if (buckets.rpm !== undefined && buckets.rpm.level(at) < 1 - EPSILON) {
+      return { ok: false, limit: "rpm", retryAfterMs: buckets.rpm.msUntil(1, at) };
     }
-    if (buckets.tpm !== undefined && buckets.tpm.level() <= 0) {
-      return { ok: false, limit: "tpm", retryAfterMs: buckets.tpm.msUntil(ANY_TOKENS) };
+    if (buckets.tpm !== undefined && buckets.tpm.level(at) <= 0) {
+      return { ok: false, limit: "tpm", retryAfterMs: buckets.tpm.msUntil(ANY_TOKENS, at) };
     }
-    buckets.rpm?.tryTake(1);
-    buckets.tpm?.takeOnCredit(estimatedTokens);
+    buckets.rpm?.tryTake(1, at);
+    buckets.tpm?.takeOnCredit(estimatedTokens, at);
     return { ok: true };
   }
 
@@ -113,7 +116,8 @@ export class RateLimiter {
   admitRequestOnly(keyId: string): Admission {
     const rpm = this.#buckets.get(keyId)?.rpm;
     if (rpm === undefined) return { ok: true };
-    if (!rpm.tryTake(1)) return { ok: false, limit: "rpm", retryAfterMs: rpm.msUntil(1) };
+    const at = this.#now();
+    if (!rpm.tryTake(1, at)) return { ok: false, limit: "rpm", retryAfterMs: rpm.msUntil(1, at) };
     return { ok: true };
   }
 
