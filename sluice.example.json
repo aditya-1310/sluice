@@ -19,6 +19,14 @@
   "prices": {
     "example-model": { "input": 2.5, "output": 10, "cachedInput": 1.25 }
   },
+  "cache": {
+    "exact": true,
+    "semantic": {
+      "embeddings": { "baseUrl": "https://api.openai.com", "model": "an-embedding-model", "apiKeyEnv": "OPENAI_API_KEY" },
+      "threshold": 0.95
+    },
+    "ttlMs": 3600000
+  },
   "maxBodyBytes": 10485760,
   "accessLog": true,
   "maxConnections": 10000,

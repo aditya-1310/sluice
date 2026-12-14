@@ -2,14 +2,15 @@
 
 An LLM gateway built to be measured. Working name.
 
-**Status: milestone M3.** The gateway checks a client key, swaps in the provider key, forwards the request
+**Status: milestone M4.** The gateway checks a client key, swaps in the provider key, forwards the request
 byte for byte and streams the reply back unchanged. It survives misbehaving providers (timeouts, budgeted
-retries, fallback, circuit breakers, all only before the first byte of a reply). Each key can have request and
-token limits, and every forwarded request is written to an append-only usage ledger with the token counts the
-provider reported, which `node src/bin/report.ts usage` turns into per-key costs. Caching is not built yet.
-The measuring instruments around it are a fake LLM provider with scripted timing and fault injection and an
-open-loop load generator. There are no published numbers yet; every number that appears here later will be
-generated from a committed result file by the benchmark harness.
+retries, fallback, circuit breakers, all only before the first byte of a reply), enforces per-key request and
+token limits, and writes every request to a usage ledger that reconciles with the provider's own count. It can
+answer repeated requests from an exact cache and near-identical ones from a semantic cache; the semantic cache's
+false-hit rate is measured with `src/bin/cache-eval.ts` on labelled prompt pairs. Masking of personal data is not
+built yet. The measuring instruments around it are a fake LLM provider with scripted timing and fault injection
+and an open-loop load generator. There are no published numbers yet; every number that appears here later will
+be generated from a committed result file by the benchmark harness.
 
 ```bash
 npm ci            # dev tools only: TypeScript and Biome
