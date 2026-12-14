@@ -61,7 +61,7 @@ fi
 "${PIN_MOCK[@]}" node src/bin/mockllm.ts --port 9000 --profile "$PROFILE" >"$OUT/mock.log" 2>&1 &
 MOCK=$!
 # The gateway's access log goes to a file, as it would in a real deployment.
-"${PIN_GATEWAY[@]}" node src/bin/sluice.ts --config "$OUT/gateway-config.json" >"$OUT/gateway-access.log" 2>"$OUT/gateway.log" &
+"${PIN_GATEWAY[@]}" node --max-semi-space-size=64 src/bin/sluice.ts --config "$OUT/gateway-config.json" >"$OUT/gateway-access.log" 2>"$OUT/gateway.log" &
 GATEWAY=$!
 trap 'kill "$MOCK" "$GATEWAY" 2>/dev/null || true' EXIT
 
