@@ -9,8 +9,7 @@ question. M4 builds both kinds of cache, and the measurement that decides whethe
 
 1. **Off unless configured, and a client can always opt out.** `cache.exact` and `cache.semantic` are enabled
    in the config. A request with `x-sluice-cache: off` neither reads nor fills the cache. Every reply, errors
-   included, says what
-   happened in `x-sluice-cache`: `hit`, `semantic-hit`, `miss` or `off`.
+   included, says what happened in `x-sluice-cache`: `hit`, `semantic-hit`, `miss` or `off`.
 
 2. **Never shared between client keys.** Every cache key includes the client key's id. Sharing would let one
    customer receive an answer written for another customer's prompt. Savings across keys are not worth that.
