@@ -198,3 +198,21 @@ test("time to first token waits for real content, not the role-only opening chun
   assert.deepEqual(result.outcomes, { ok: 10 });
   assert.ok(result.ttftUs.minUs >= 95_000, `fastest ttft ${result.ttftUs.minUs} us`);
 });
+
+test("extra headers are sent with every request and stay out of the result", async () => {
+  const seen: (string | undefined)[] = [];
+  const url = await serverReplying((req, res) => {
+    seen.push(req.headers.authorization);
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end('{"choices":[{"message":{"content":"ok"}}]}');
+  });
+  const result = await runScenario(validateScenario({ name: "auth", url, rate: 20, durationS: 0.5 }), {
+    authorization: "Bearer sk-test-only",
+  });
+  assert.deepEqual(result.outcomes, { ok: 10 });
+  assert.deepEqual(new Set(seen), new Set(["Bearer sk-test-only"]));
+  assert.ok(
+    !JSON.stringify(result).includes("sk-test-only"),
+    "a key must never be written into a result file",
+  );
+});

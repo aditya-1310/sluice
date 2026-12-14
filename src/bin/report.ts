@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
 import type { Result } from "../loadgen/result.ts";
 import { type AutocannonResult, crossCheck } from "../report/crosscheck.ts";
+import { overheadTable } from "../report/overhead.ts";
 import { noiseTable, summaryTable } from "../report/report.ts";
 
 const usage = `usage:
   node src/bin/report.ts summary <result.json>...
   node src/bin/report.ts noise <result.json>...
-  node src/bin/report.ts crosscheck <loadgen-result.json> <autocannon.json>`;
+  node src/bin/report.ts crosscheck <loadgen-result.json> <autocannon.json>
+  node src/bin/report.ts overhead <direct-1.json> <gateway-1.json> [<direct-2.json> <gateway-2.json> ...]`;
 
 const [command, ...files] = process.argv.slice(2);
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
@@ -24,6 +26,17 @@ if (command === "crosscheck" && files.length === 2) {
     console.error(`cross-check not possible: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(2);
   }
+}
+if (command === "overhead" && files.length >= 2 && files.length % 2 === 0) {
+  // Files alternate: the direct run of a pair, then its gateway run.
+  const runs = files.map((file) => readJson(file) as Result);
+  console.log(
+    overheadTable(
+      runs.filter((_, i) => i % 2 === 0),
+      runs.filter((_, i) => i % 2 === 1),
+    ),
+  );
+  process.exit(0);
 }
 if ((command !== "summary" && command !== "noise") || files.length === 0) {
   console.error(usage);

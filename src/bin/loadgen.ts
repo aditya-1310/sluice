@@ -11,6 +11,8 @@ const { values } = parseArgs({
     out: { type: "string" },
     /** Print the request body this scenario sends, then exit. Used to give another tool the same body. */
     "print-body": { type: "boolean", default: false },
+    /** Name of an environment variable holding a key to send as "Authorization: Bearer ...". */
+    "bearer-env": { type: "string" },
   },
 });
 
@@ -31,7 +33,12 @@ if (values["print-body"]) {
 console.error(
   `running "${scenario.name}": ${scenario.rate} rps for ${scenario.durationS} s against ${scenario.url}`,
 );
-const result = await runScenario(scenario);
+const bearer = values["bearer-env"] ? process.env[values["bearer-env"]] : undefined;
+if (values["bearer-env"] && !bearer) {
+  console.error(`${values["bearer-env"]} is not set`);
+  process.exit(2);
+}
+const result = await runScenario(scenario, bearer ? { authorization: `Bearer ${bearer}` } : {});
 
 const json = `${JSON.stringify(result, null, 2)}\n`;
 if (values.out) writeFileSync(values.out, json);

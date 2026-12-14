@@ -32,7 +32,7 @@ field() { node -p "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')
 WARMUP=$(field warmupS 0)
 MEASURED=$(node -p "$(field durationS 0) - $WARMUP")
 
-OUT=results/cross-check/$(date -u +%Y%m%dT%H%M%SZ)-$(basename "$SCENARIO" .json)
+OUT=results/cross-check/$(date -u +%Y%m%dT%H%M%SZ)-$$-$(basename "$SCENARIO" .json)
 mkdir -p "$OUT"
 cp "$PROFILE" "$OUT/profile.json"
 node src/bin/loadgen.ts --scenario "$SCENARIO" --print-body >"$OUT/body.json"

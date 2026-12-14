@@ -2,9 +2,11 @@
 
 An LLM gateway built to be measured. Working name.
 
-**Status: milestone M0.** The measuring instruments exist: a fake LLM provider with scripted timing and
-fault injection, and an open-loop load generator. The gateway itself is not written yet, and there are no
-benchmark numbers yet. Every number that appears in this README later will be generated from a committed
+**Status: milestone M1.** There is a first, deliberately plain version of the gateway: it checks a client
+key, swaps in the provider key, forwards the request byte for byte and pipes the reply (streams included)
+back unchanged. It has no timeouts, retries, limits or caching yet. The measuring instruments around it are a
+fake LLM provider with scripted timing and fault injection and an open-loop load generator.
+There are no published numbers yet; every number that appears here later will be generated from a committed
 result file by the benchmark harness.
 
 ```bash
@@ -15,6 +17,12 @@ npm run check     # type check, lint, tests
 Node 24 runs the TypeScript sources directly; there is no build step. See [docs/benchmarking.md](docs/benchmarking.md)
 for running the harness and [docs/adr/0001-measurement-harness.md](docs/adr/0001-measurement-harness.md) for why it
 measures the way it does.
+
+```bash
+node src/bin/keygen.ts --id my-app            # prints a client key once, and the hash for the config
+cp sluice.example.json sluice.json            # put the hash under "keys"
+OPENAI_API_KEY=... node src/bin/sluice.ts --config sluice.json
+```
 
 - [PLAN.md](PLAN.md) - design, benchmark method and roadmap
 - [docs/explainers/request-path.html](docs/explainers/request-path.html) - animated walk-through of one request (open in a browser)

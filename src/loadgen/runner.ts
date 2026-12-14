@@ -65,7 +65,11 @@ function outcomeForStatus(status: number): Outcome {
  *    itself runs late, that delay is part of what a real user would have
  *    waited, and it is also reported separately as scheduling lag.
  */
-export async function runScenario(scenario: Scenario): Promise<Result> {
+export async function runScenario(
+  scenario: Scenario,
+  /** Sent with every request but never stored in the result, so a key can go here. */
+  extraHeaders: Record<string, string> = {},
+): Promise<Result> {
   const offsetsMs = buildSchedule(scenario);
   const count = offsetsMs.length;
   const env = captureEnv();
@@ -111,6 +115,7 @@ export async function runScenario(scenario: Scenario): Promise<Result> {
             "content-type": "application/json",
             "content-length": body.length,
             "x-request-id": `${scenario.seed}-${i}`,
+            ...extraHeaders,
           },
         });
       } catch {

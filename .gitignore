@@ -30,12 +30,11 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# local working notes and tooling, not part of the project
+# local working notes, not part of the project
 /notes/
-.claude/
-CLAUDE.md
 
 # node
 node_modules/
 *.cpuprofile
 *.heapprofile
+sluice.json
