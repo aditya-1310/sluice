@@ -14,11 +14,14 @@ question. M4 builds both kinds of cache, and the measurement that decides whethe
 2. **Never shared between client keys.** Every cache key includes the client key's id. Sharing would let one
    customer receive an answer written for another customer's prompt. Savings across keys are not worth that.
 
-3. **Exact cache: same key, same path, same request bytes.** The cache key is the SHA-256 of those three. No
+3. **Exact cache: same key, same path and query, same provider headers, same request bytes.** The cache key is the
+   SHA-256 of those. Provider headers are the ones that change what the provider does (`anthropic-version`,
+   `anthropic-beta`, `openai-beta`, `openai-organization`, `openai-project`). No
    normalisation of the JSON: a request that differs by a space is a different request, which keeps the exact
    cache impossible to fool.
 
-4. **What is stored.** Only replies that arrived in full with status 200 and no content encoding, up to
+4. **What is stored.** Only replies that arrived in full with status 200, no content encoding and reported token
+   usage (a 200 stream can still carry an error event; a reported usage count shows it completed properly), up to
    `maxEntryBytes` (default 1 MiB). The stored bytes and content type are replayed unchanged, so a cached stream
    is replayed as the same stream. Errors, broken-off replies and anything the client opted out of are never stored.
 
@@ -57,3 +60,18 @@ quoted next to the false-hit rate at the threshold that produced it.
 - Sharing the cache between gateway processes.
 - Caching replies that the provider marks as uncacheable, or honouring client `Cache-Control`. The opt-out header
   covers the need for now.
+
+## Changes after review
+
+- **Only the last user message is compared.** Everything before it in the conversation is part of the scope and must
+  match exactly. Embedding a whole long conversation let a different final question still clear the threshold.
+- **Requests with anything but text are never compared:** images, files, audio, tool calls and tool results. Their
+  content cannot be compared as text, and treating two different tool results as the same is a wrong answer.
+  Questions over 8,000 characters are not compared either.
+- **The semantic cache holds at most `cache.maxVectors` vectors (default 20,000) across all scopes.** Whole scopes are
+  dropped, least recently used first. Memory is about `maxVectors x dimensions x 4` bytes.
+- **A failing embeddings endpoint is left alone for 30 s after three failures in a row**, its call times out after 2 s,
+  and its reply is read only up to 1 MiB. Embedding calls are not counted against the key's rate limits.
+- **An exact hit only needs the key's request allowance, not tokens,** so a key that has used up its tokens for the
+  minute still gets answers it already paid for.
+- A vector whose stored reply has expired or been evicted is skipped during search.
