@@ -51,8 +51,10 @@ function run(url: string, ttftP50Us: number, totalP99Us: number, overrides: Part
   };
 }
 
-const direct = (ttft: number, p99: number, o: Partial<Result> = {}) => run("http://127.0.0.1:9000/v1/chat/completions", ttft, p99, o);
-const viaGateway = (ttft: number, p99: number, o: Partial<Result> = {}) => run("http://127.0.0.1:8080/v1/chat/completions", ttft, p99, o);
+const direct = (ttft: number, p99: number, o: Partial<Result> = {}) =>
+  run("http://127.0.0.1:9000/v1/chat/completions", ttft, p99, o);
+const viaGateway = (ttft: number, p99: number, o: Partial<Result> = {}) =>
+  run("http://127.0.0.1:8080/v1/chat/completions", ttft, p99, o);
 
 test("overhead is the difference within each pair, summarised across pairs", () => {
   const table = overheadTable(
@@ -71,7 +73,10 @@ test("pairs must be the same scenario apart from the target, from the same commi
   const faster = viaGateway(51_400, 151_500);
   faster.scenario.rate = 400;
   assert.throws(() => overheadTable([d], [faster]), /same scenario/);
-  assert.throws(() => overheadTable([d], [viaGateway(51_400, 151_500, { env: { ...d.env, commit: "fff0000" } })]), /same commit/);
+  assert.throws(
+    () => overheadTable([d], [viaGateway(51_400, 151_500, { env: { ...d.env, commit: "fff0000" } })]),
+    /same commit/,
+  );
   assert.throws(() => overheadTable([d, d], [viaGateway(51_400, 151_500)]), /same number/);
   assert.throws(() => overheadTable([], []), /at least one/);
 });
