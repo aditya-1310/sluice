@@ -41,6 +41,11 @@ export function configFromEnv(
       apiKeyEnv: "OPENAI_API_KEY",
     });
   }
+  // An Anthropic-only deployment still needs some OpenAI-surface upstream; the real one answers honestly
+  // (it rejects calls without a key), where a mock would hand out made-up replies.
+  if (openaiUpstreams.length === 0 && env.ANTHROPIC_API_KEY?.trim()) {
+    openaiUpstreams.push({ name: "openai", baseUrl: "https://api.openai.com", apiKeyEnv: "OPENAI_API_KEY" });
+  }
   const usesMock = openaiUpstreams.length === 0;
   if (usesMock) {
     openaiUpstreams.push({ name: "mock", baseUrl: mockBaseUrl, apiKeyEnv: null });
@@ -55,7 +60,7 @@ export function configFromEnv(
   const config = validateConfig({
     listen: {
       host: env.HOST?.trim() || "0.0.0.0",
-      port: Number(env.PORT ?? "8080"),
+      port: parsePort(env.PORT) ?? 8080,
     },
     upstreams: {
       openai: openaiUpstreams,
@@ -84,4 +89,19 @@ export function configFromEnv(
   });
 
   return { config, usesMock };
+}
+
+/** Reads PORT: unset or empty means no override; anything else must be a whole number from 1 to 65535. */
+function parsePort(value: string | undefined): number | undefined {
+  const text = value?.trim();
+  if (!text) return undefined;
+  const port = /^\d+$/.test(text) ? Number(text) : Number.NaN;
+  if (!(port >= 1 && port <= 65_535)) throw new Error(`PORT must be a number from 1 to 65535, got "${text}"`);
+  return port;
+}
+
+/** Applies a PORT override to a config loaded from a file, keeping the file's bind address. */
+export function withPort(config: GatewayConfig, value: string | undefined): GatewayConfig {
+  const port = parsePort(value);
+  return port === undefined ? config : { ...config, listen: { ...config.listen, port } };
 }
