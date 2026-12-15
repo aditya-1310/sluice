@@ -3,7 +3,7 @@ import { loadConfig } from "../gateway/config.ts";
 import type { LedgerEntry } from "../gateway/ledger.ts";
 import type { Result } from "../loadgen/result.ts";
 import { chaosTable } from "../report/chaos.ts";
-import { compareSamples } from "../report/compare.ts";
+import { compareSamples, groupMedians } from "../report/compare.ts";
 import { type AutocannonResult, crossCheck } from "../report/crosscheck.ts";
 import { overheadSamples, overheadTable } from "../report/overhead.ts";
 import { noiseTable, summaryTable } from "../report/report.ts";
@@ -42,6 +42,7 @@ if (command === "compare" && files.length === 2) {
     commit?: string;
     dirty?: boolean;
     unit: string;
+    runsPerProcess?: number;
     cases: Record<string, number[]>;
   };
   const before = readJson(files[0] as string) as Samples;
@@ -52,11 +53,26 @@ if (command === "compare" && files.length === 2) {
     console.error(`cannot compare ${before.unit} with ${after.unit}`);
     process.exit(2);
   }
+  // Rounds inside one process are not independent of each other, so a micro-benchmark file is tested on
+  // one median per process. Files without the field already hold one number per run (end-to-end runs).
+  if (before.runsPerProcess !== after.runsPerProcess) {
+    const count = (n: number | undefined) => (n === undefined ? "an unknown number of" : String(n));
+    console.error(
+      `the files ran ${count(before.runsPerProcess)} and ${count(after.runsPerProcess)} rounds per process; ` +
+        "add runsPerProcess to the older file or rerun it",
+    );
+    process.exit(2);
+  }
+  const perProcess = before.runsPerProcess;
+  if (perProcess === undefined) {
+    console.error("note: no runsPerProcess in these files, so every number is treated as an independent run");
+  }
+  const units = (runs: number[]) => (perProcess === undefined ? runs : groupMedians(runs, perProcess));
   const rows = Object.keys(before.cases)
     .filter((name) => after.cases[name] !== undefined)
     .map((name) => {
-      const b = before.cases[name] as number[];
-      const a = after.cases[name] as number[];
+      const b = units(before.cases[name] as number[]);
+      const a = units(after.cases[name] as number[]);
       const c = compareSamples(b, a);
       const pct = (x: number) =>
         Number.isFinite(x) ? `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%` : "n/a";
@@ -74,6 +90,11 @@ if (command === "compare" && files.length === 2) {
     [
       `Before ${short(before.commit)}, after ${short(after.commit)}, ${nodeLabel}. Medians in ${before.unit}.`,
       ...(before.dirty || after.dirty ? ["WARNING: at least one side had uncommitted code changes."] : []),
+      ...(perProcess === undefined
+        ? []
+        : [
+            `Each process ran ${perProcess} rounds; the test uses each process's median, so "runs" counts processes.`,
+          ]),
       "A change is claimed only when the Mann-Whitney p is below 0.05 and the change is at least 2%;",
       "the 95% bootstrap interval is a guide to its size.",
       "",

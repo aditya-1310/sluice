@@ -9,6 +9,20 @@ export function median(values: readonly number[]): number {
     : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2;
 }
 
+/**
+ * Splits runs saved in order, `perProcess` at a time, and returns each process's median. Rounds inside
+ * one process share its JIT, heap and CPU state, so the test must count processes, not rounds.
+ */
+export function groupMedians(runs: readonly number[], perProcess: number): number[] {
+  if (!Number.isInteger(perProcess) || perProcess < 1) throw new RangeError("runs per process must be >= 1");
+  if (runs.length % perProcess !== 0) {
+    throw new RangeError(`${runs.length} runs is not a whole number of processes of ${perProcess}`);
+  }
+  const medians: number[] = [];
+  for (let i = 0; i < runs.length; i += perProcess) medians.push(median(runs.slice(i, i + perProcess)));
+  return medians;
+}
+
 function binomRow(c: number): number[] {
   const row = new Array<number>(c + 1).fill(0);
   row[0] = 1;
