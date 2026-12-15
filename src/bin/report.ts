@@ -73,6 +73,9 @@ if (command === "compare" && files.length === 2) {
     .map((name) => {
       const b = units(before.cases[name] as number[]);
       const a = units(after.cases[name] as number[]);
+      if (b.length < 5 || a.length < 5) {
+        return `| ${name} | ${b.length} / ${a.length} | | | | | | too few to test (5 per side needed) |`;
+      }
       const c = compareSamples(b, a);
       const pct = (x: number) =>
         Number.isFinite(x) ? `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%` : "n/a";

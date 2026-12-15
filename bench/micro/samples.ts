@@ -38,7 +38,7 @@ export function sampleOutput(unit: string) {
       cases[name] = [...runs];
     },
     save() {
-      if (path === undefined) return;
+      if (path === undefined || Object.keys(cases).length === 0) return;
       const counts = new Set(Object.values(cases).map((runs) => runs.length));
       if (counts.size !== 1) throw new Error("every case must run the same number of rounds");
       const runsPerProcess = [...counts][0] as number;
