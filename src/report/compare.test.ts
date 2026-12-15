@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mulberry32 } from "../stats/rng.ts";
-import { compareSamples, mannWhitneyP, median } from "./compare.ts";
+import { compareSamples, groupMedians, mannWhitneyP, median } from "./compare.ts";
 
 test("median of odd and even counts", () => {
   assert.equal(median([3, 1, 2]), 2);
@@ -18,10 +18,12 @@ test("a clear improvement: the whole interval is below zero", () => {
   assert.equal(result.verdict, "faster");
 });
 
-test("noise: the interval crosses zero, so no claim is made", () => {
+test("noise: overlapping samples give a large p, so no claim is made", () => {
   const before = [100, 104, 96, 101, 99, 103, 97];
   const after = [101, 98, 103, 97, 100, 99, 102];
-  assert.equal(compareSamples(before, after, { seed: 1 }).verdict, "no clear difference");
+  const result = compareSamples(before, after, { seed: 1 });
+  assert.ok(result.p >= 0.05, `p ${result.p}`);
+  assert.equal(result.verdict, "no clear difference");
 });
 
 test("a clear regression is called a regression", () => {
@@ -35,10 +37,20 @@ test("the same seed gives the same interval; too few samples are refused", () =>
   assert.throws(() => compareSamples([1, 2], [1, 2, 3, 4, 5]), /at least 5/);
 });
 
-test("a change smaller than the minimum that matters is not claimed, even if the interval excludes zero", () => {
+test("a change smaller than the minimum that matters is not claimed, even when p is small", () => {
   const before = [100.0, 100.1, 100.0, 100.1, 100.0, 100.1, 100.0];
   const after = [99.6, 99.7, 99.6, 99.7, 99.6, 99.7, 99.6];
-  assert.equal(compareSamples(before, after, { seed: 1, minRelative: 0.01 }).verdict, "no clear difference");
+  const result = compareSamples(before, after, { seed: 1, minRelative: 0.01 });
+  assert.ok(result.p < 0.05, `p ${result.p}`);
+  assert.equal(result.verdict, "no clear difference");
+});
+
+test("rounds from one process are reduced to that process's median", () => {
+  // Rounds inside one process share its JIT and heap state, so only the processes are independent.
+  assert.deepEqual(groupMedians([1, 2, 3, 10, 30, 20], 3), [2, 20]);
+  assert.deepEqual(groupMedians([4, 5], 1), [4, 5]);
+  assert.throws(() => groupMedians([1, 2, 3], 2), /whole number of processes/);
+  assert.throws(() => groupMedians([1, 2], 0), /runs per process/);
 });
 
 test("Mann-Whitney exact p-values for completely separated samples", () => {

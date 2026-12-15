@@ -2,9 +2,8 @@ node_modules
 results
 notes
 data
-.git
-.github
-.claude
+# dotfiles and folders: git data, CI, editor and local env files
+.*
 *.log
 *.cpuprofile
 *.heapprofile

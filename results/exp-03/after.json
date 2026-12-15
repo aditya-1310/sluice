@@ -2,6 +2,7 @@
   "node": "v24.22.1",
   "commit": "7e7422e9e31d494fe22728cc503cdc1ef4072096",
   "unit": "us per search",
+  "runsPerProcess": 7,
   "cases": {
     "1,000 vectors": [
       669.507295,

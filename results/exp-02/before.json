@@ -2,6 +2,7 @@
   "node": "v24.22.1",
   "commit": "cd4a45ba5f7e73a3b3f320b464639f3410589831",
   "unit": "us per call",
+  "runsPerProcess": 7,
   "cases": {
     "mask: request with nothing to mask": [
       61.396392999999996,

@@ -12,6 +12,8 @@ export interface SampleFile {
   commit: string;
   dirty?: boolean;
   unit: string;
+  /** Rounds each process ran per case; `report compare` tests one median per process. */
+  runsPerProcess?: number;
   cases: Record<string, number[]>;
 }
 
@@ -36,13 +38,17 @@ export function sampleOutput(unit: string) {
       cases[name] = [...runs];
     },
     save() {
-      if (path === undefined) return;
+      if (path === undefined || Object.keys(cases).length === 0) return;
+      const counts = new Set(Object.values(cases).map((runs) => runs.length));
+      if (counts.size !== 1) throw new Error("every case must run the same number of rounds");
+      const runsPerProcess = [...counts][0] as number;
       const env = captureEnv();
       let file: SampleFile = {
         node: process.version,
         commit: env.commit,
         dirty: env.dirty,
         unit,
+        runsPerProcess,
         cases: {},
       };
       if (append && existsSync(path)) {
@@ -51,10 +57,11 @@ export function sampleOutput(unit: string) {
           previous.node !== file.node ||
           previous.commit !== file.commit ||
           Boolean(previous.dirty) !== env.dirty ||
-          previous.unit !== unit
+          previous.unit !== unit ||
+          previous.runsPerProcess !== runsPerProcess
         ) {
           console.error(
-            `${path} holds runs of another Node version, commit, dirty state or unit; not appending`,
+            `${path} holds runs of another Node version, commit, dirty state, unit or round count; not appending`,
           );
           process.exit(2);
         }

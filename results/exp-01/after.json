@@ -2,6 +2,7 @@
   "node": "v24.22.1",
   "commit": "0df70843e42fe47a72487ca4f6db60eed7a76686",
   "unit": "ns per request",
+  "runsPerProcess": 7,
   "cases": {
     "1 key": [
       243.9242615,
