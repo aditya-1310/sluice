@@ -11,8 +11,8 @@ difference, or made things worse, is a result too, and stays in this folder.
 3. **Measure both sides the same way,** on the same machine, the same Node version, nothing else running:
    - micro-benchmarks: `bench/run-micro-ab.sh <base> <experiment> <benchmark> <out-dir>` checks out both commits
      side by side and runs the benchmark from each in turn, alternating, five processes per side, so that slow
-     drift in the machine affects both sides alike (`--out <side>.json --append`). The base commit must already
-     have `bench/micro/samples.ts` (any commit from M6 on). It then prints
+     drift in the machine affects both sides alike (`--out <side>.json --append`). Both sides write their files with the
+     current checkout's `bench/micro/samples.ts`, so each records `runsPerProcess`; the base must be from M6 on. It then prints
      `node src/bin/report.ts compare before.json after.json`;
    - end-to-end: `bench/run-paired.sh` (or the relevant script) with `LABEL=exp-NN-before` and `LABEL=exp-NN-after`.
 4. **Judge with a test, not the median.** Rounds inside one process share its JIT, heap and CPU state, so only

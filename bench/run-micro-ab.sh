@@ -28,8 +28,13 @@ git worktree add --detach -q "$WORK/before" "$BASE"
 git worktree add --detach -q "$WORK/after" "$EXP"
 for side in before after; do
   [ -f "$WORK/$side/bench/micro/$NAME.ts" ] || { echo "no bench/micro/$NAME.ts at $side" >&2; exit 1; }
-  # Older commits ignore --out, so they would never write a sample file to compare.
-  [ -f "$WORK/$side/bench/micro/samples.ts" ] || { echo "$side commit predates --out; use a base from M6 on" >&2; exit 1; }
+  grep -q 'from "./samples.ts"' "$WORK/$side/bench/micro/$NAME.ts" ||
+    { echo "$side commit's $NAME.ts cannot write sample files; use a base from M6 on" >&2; exit 1; }
+  # Both sides write their samples with this checkout's samples.ts, so every file records runsPerProcess and
+  # is tested per process. Only the harness is swapped, not the code under test, so git is told to ignore it
+  # and the commit is not marked dirty.
+  cp bench/micro/samples.ts "$WORK/$side/bench/micro/samples.ts"
+  git -C "$WORK/$side" update-index --skip-worktree bench/micro/samples.ts
 done
 rm -f "$OUT/before.json" "$OUT/after.json" "$OUT/before.txt" "$OUT/after.txt"
 
