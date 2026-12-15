@@ -28,6 +28,8 @@ git worktree add --detach -q "$WORK/before" "$BASE"
 git worktree add --detach -q "$WORK/after" "$EXP"
 for side in before after; do
   [ -f "$WORK/$side/bench/micro/$NAME.ts" ] || { echo "no bench/micro/$NAME.ts at $side" >&2; exit 1; }
+  # Older commits ignore --out, so they would never write a sample file to compare.
+  [ -f "$WORK/$side/bench/micro/samples.ts" ] || { echo "$side commit predates --out; use a base from M6 on" >&2; exit 1; }
 done
 rm -f "$OUT/before.json" "$OUT/after.json" "$OUT/before.txt" "$OUT/after.txt"
 
