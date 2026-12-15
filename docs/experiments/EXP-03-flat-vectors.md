@@ -39,7 +39,6 @@ Medians in microseconds per search.
 Revert. The hypothesis was wrong: the flat array is not faster. (Pooling all 35 rounds, the first version of
 this report called it a few percent slower; tested properly on per-process medians, no case differs.) The
 per-vector arrays are allocated one after another and stay close in memory, so there was little scattering to
-remove, and indexing with a running offset into one large array seems to cost the JIT more than the pointer
-it saved. The scan's cost is the dot product itself: about 1.6 ns per multiply-add at every size. Making it
+remove. The scan's cost is the dot product itself: about 1.6 ns per multiply-add at every size. Making it
 cheaper means doing less work per vector (smaller vectors, int8, or an approximate index), not laying the same
 work out differently.
