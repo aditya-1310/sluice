@@ -19,7 +19,8 @@ text once after the loop. Output is identical; all masking tests pass.
 ## Method
 
 Same machine and procedure as EXP-01: `bench/run-micro-ab.sh m6-base exp-04-sse-scan-index pii results/exp-04`,
-35 runs per side. The stream case pushes the whole 16 KiB stream (about 200 events) in one chunk.
+five processes per side, seven rounds each; the test uses each process's median.
+The stream case pushes the whole 16 KiB stream (about 200 events) in one chunk.
 
 ## Result
 
@@ -27,10 +28,10 @@ Raw files: [results/exp-04/](../../results/exp-04/)
 
 | case | runs | before | after | change | interval | p | verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| mask: request with nothing to mask | 35 / 35 | 53.85 | 53.80 | -0.1% | -5.04 to 0.44 | 0.309 | no clear difference |
-| mask: request with personal data | 35 / 35 | 42.79 | 41.73 | -2.5% | -4.28 to 0.09 | 0.035 | faster |
-| unmask: whole reply | 35 / 35 | 8.46 | 8.16 | -3.5% | -0.72 to -0.06 | 0.011 | faster |
-| unmask: stream | 35 / 35 | 566.38 | 575.99 | +1.7% | -17.63 to 58.56 | 0.889 | no clear difference |
+| mask: request with nothing to mask | 5 / 5 | 53.74 | 54.06 | +0.6% | -6.61 to 6.55 | 1.000 | no clear difference |
+| mask: request with personal data | 5 / 5 | 42.61 | 41.30 | -3.1% | -4.77 to 2.89 | 0.222 | no clear difference |
+| unmask: whole reply | 5 / 5 | 8.38 | 8.19 | -2.2% | -1.62 to 0.77 | 0.310 | no clear difference |
+| unmask: stream | 5 / 5 | 566.38 | 568.89 | +0.4% | -40.31 to 60.89 | 0.690 | no clear difference |
 
 Medians in microseconds per call.
 
@@ -40,8 +41,9 @@ Revert. The case the change targets, the stream, did not move. V8 makes `slice` 
 original string instead of copying it), so there was no repeated copying to remove; the time goes into parsing
 and re-encoding each event's JSON.
 
-The two "faster" rows are the more useful finding: this change did not touch request masking or whole-reply
-unmasking, yet the test called both faster, by 2.5% and 3.5%. Two builds that differ anywhere can shift
-unrelated code by a few percent (code placement, JIT decisions), so a micro-benchmark difference of a few
-percent is not a finding on its own, even with a small p-value. Claims from these benchmarks need either a
-change well above 5% or a matching change in the case the code actually touches.
+The first version of this report pooled all 35 rounds per side and called two untouched cases faster, by 2.5%
+and 3.5%. That was the more useful finding: rounds inside one process share its JIT and heap state, so they are
+not independent, and pooling them made a few-percent shift between two builds look significant. Tested on one
+median per process, as the compare report now does, no case differs. Even so, two builds that differ anywhere
+can move unrelated code by a few percent (code placement, JIT decisions), so a small micro-benchmark change
+counts only in the case the change targets.

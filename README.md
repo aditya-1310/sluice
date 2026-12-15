@@ -457,7 +457,7 @@ written up regardless of outcome ([docs/experiments/README.md](docs/experiments/
 | [EXP-01: Single clock read per rate-limit decision](docs/experiments/EXP-01-limiter-clock.md) | Share one `performance.now()` read across buckets in `RateLimiter.admit` | **Kept** (merged) |
 | [EXP-02: Single raw-body scan on clean requests](docs/experiments/EXP-02-pii-single-scan.md) | Skip per-string PII pass when an escape-free body has no raw match | **Not merged** (faster on clean traffic, slower when PII is present) |
 | [EXP-03: Flat `Float32Array` vector storage](docs/experiments/EXP-03-flat-vectors.md) | Pack semantic-cache vectors contiguously in one typed array | **Reverted** (no speedup; dot product dominates) |
-| [EXP-04: Index-based `SseUnmasker` buffer walk](docs/experiments/EXP-04-sse-scan-index.md) | Walk pending SSE text by regex offset instead of slicing per event | **Reverted** (V8 slices are already cheap; exposed build-layout noise) |
+| [EXP-04: Index-based `SseUnmasker` buffer walk](docs/experiments/EXP-04-sse-scan-index.md) | Walk pending SSE text by regex offset instead of slicing per event | **Reverted** (V8 slices are already cheap; showed pooled rounds overstate significance) |
 | [EXP-05: Larger V8 young generation](docs/experiments/EXP-05-semi-space.md) | Run the gateway with `--max-semi-space-size=64` to cut p99 GC pauses | **Reverted** (indistinguishable from noise at benchmark load) |
 | [EXP-06: Batched access-log writes](docs/experiments/EXP-06-batched-access-log.md) | Flush JSON access-log lines on a timer instead of per request | **Reverted** (no p99 gain; risks losing lines on crash) |
 
