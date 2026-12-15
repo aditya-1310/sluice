@@ -131,7 +131,10 @@ Client headers recognised by `sluice`:
 `node:24-alpine` as an unprivileged user with zero external packages. Set `SLUICE_CLIENT_KEY` (or
 `SLUICE_CLIENT_KEY_SHA256`) and one or more provider keys (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`,
 `ANTHROPIC_API_KEY`); when multiple OpenAI-compatible keys are set they form an automatic failover chain, and
-when none is set yet a local `mockllm` fallback answers requests until a live key is added.
+when no provider key is set at all a local `mockllm` fallback answers requests until a live key is added.
+With only `ANTHROPIC_API_KEY`, the OpenAI surface goes to `api.openai.com` and is refused there, rather than
+served by the mock. To use a JSON config instead, set `SLUICE_CONFIG`; `PORT` then changes only its port, so the
+file must set `listen.host` to `0.0.0.0` to be reachable from outside the container.
 
 ```bash
 docker build -t sluice .

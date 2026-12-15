@@ -74,5 +74,6 @@ test("PORT changes only the port of a config file, never its bind address", () =
   const fromFile = configFromEnv({ SLUICE_CLIENT_KEY: "k", HOST: "127.0.0.1" }, "http://127.0.0.1:9").config;
   assert.deepEqual(withPort(fromFile, "9001").listen, { host: "127.0.0.1", port: 9001 });
   assert.equal(withPort(fromFile, undefined), fromFile);
+  assert.equal(withPort(fromFile, " 9001 ").listen.port, 9001);
   assert.throws(() => withPort(fromFile, "x"), /PORT/);
 });
